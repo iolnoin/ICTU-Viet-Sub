@@ -1,0 +1,293 @@
+/**
+ * @fileoverview VinaSub Subtitle Overlay & YouTube Player Controls Styles
+ *
+ * Thiết kế tối ưu cho trải nghiệm xem video YouTube:
+ * - Tương thích hoàn hảo với chế độ Mặc định (Default), Rạp hát (Theater Mode), Toàn màn hình (Fullscreen) và Miniplayer.
+ * - Tự động nâng vị trí hộp phụ đề khi thanh điều khiển YouTube (`.ytp-chrome-bottom`) hiện lên (khi không có class `.ytp-autohide`).
+ * - Hỗ trợ 4 mức kích thước chữ (`SMALL`, `MEDIUM`, `LARGE`, `EXTRA_LARGE`) tự động co giãn theo kích thước khung hình.
+ * - Tích hợp cụm nút điều khiển nhanh "VinaSub" (Phụ đề) và "🔊 Thuyết minh" (Lồng tiếng Việt) ngay trên thanh `.ytp-right-controls`.
+ */
+
+/* Ẩn phụ đề gốc của YouTube khi VinaSub đang hiển thị mà vẫn giữ tiến trình CC hoạt động ngầm */
+.html5-video-player.vinasub-hide-native-captions .ytp-caption-window-container {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* Container tổng nằm bên trong #movie_player */
+.vinasub-overlay-root {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 68px;
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+  transition: bottom 0.22s cubic-bezier(0.2, 0, 0, 1), opacity 0.18s ease;
+  font-family: "YouTube Noto", Roboto, "Segoe UI", Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Khi thanh điều khiển YouTube tự động ẩn (.ytp-autohide), hạ phụ đề xuống vị trí thấp tự nhiên */
+.html5-video-player.ytp-autohide .vinasub-overlay-root {
+  bottom: 24px;
+}
+
+/* Khi ở chế độ Toàn màn hình (Fullscreen), tăng khoảng cách đáy một chút cho cân đối */
+.html5-video-player.ytp-fullscreen .vinasub-overlay-root {
+  bottom: 92px;
+}
+
+.html5-video-player.ytp-fullscreen.ytp-autohide .vinasub-overlay-root {
+  bottom: 38px;
+}
+
+/* Ẩn hoàn toàn khi không có câu thoại hoặc người dùng chọn chế độ HIDDEN */
+.vinasub-overlay-root.vinasub-is-hidden,
+.vinasub-overlay-root.vinasub-is-empty {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+/* Hộp chứa các dòng phụ đề */
+.vinasub-subtitle-box {
+  max-width: min(88%, 980px);
+  padding: 8px 18px 10px;
+  border-radius: 10px;
+  background-color: rgba(12, 14, 18, var(--vinasub-bg-opacity, 0.75));
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  pointer-events: auto;
+  user-select: text;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.html5-video-player.ytp-fullscreen .vinasub-subtitle-box {
+  max-width: min(84%, 1320px);
+  padding: 12px 24px 14px;
+  border-radius: 12px;
+  gap: 6px;
+}
+
+/* Dòng phụ đề chung */
+.vinasub-line {
+  margin: 0;
+  padding: 0;
+  line-height: 1.38;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  text-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.92),
+    0 0 6px rgba(0, 0, 0, 0.65);
+  letter-spacing: 0.01em;
+}
+
+/* Dòng phụ đề Tiếng Việt (Chính) */
+.vinasub-line-vi {
+  color: var(--vinasub-color-vi, #FFFFFF);
+  font-weight: 600;
+  font-size: var(--vinasub-font-vi, 22px);
+}
+
+/* Dòng phụ đề Ngôn ngữ gốc (Phụ hoặc Song ngữ) */
+.vinasub-line-orig {
+  color: var(--vinasub-color-orig, #FFD54F);
+  font-weight: 500;
+  font-size: var(--vinasub-font-orig, 17.5px);
+  opacity: 0.94;
+}
+
+/* Khi ở chế độ ORIGINAL_ONLY, dòng gốc hiển thị cỡ chữ chính rõ nét */
+.vinasub-mode-original-only .vinasub-line-orig {
+  font-size: var(--vinasub-font-vi, 22px);
+  font-weight: 600;
+  opacity: 1;
+}
+
+/* Hiệu ứng nhẹ khi câu đang chờ bản dịch tiếng Việt */
+.vinasub-line-vi.vinasub-line-loading {
+  opacity: 0.78;
+  font-weight: 500;
+  font-style: italic;
+}
+
+/* Các Preset kích thước chữ (Desktop chuẩn & Fullscreen scale) */
+.vinasub-size-small {
+  --vinasub-font-vi: 18px;
+  --vinasub-font-orig: 14.5px;
+}
+
+.vinasub-size-medium {
+  --vinasub-font-vi: 22px;
+  --vinasub-font-orig: 17px;
+}
+
+.vinasub-size-large {
+  --vinasub-font-vi: 26px;
+  --vinasub-font-orig: 20px;
+}
+
+.vinasub-size-extra-large {
+  --vinasub-font-vi: 32px;
+  --vinasub-font-orig: 24px;
+}
+
+/* Tự động phóng to tỷ lệ thuận khi vào Fullscreen */
+.html5-video-player.ytp-fullscreen .vinasub-size-small {
+  --vinasub-font-vi: 24px;
+  --vinasub-font-orig: 19px;
+}
+
+.html5-video-player.ytp-fullscreen .vinasub-size-medium {
+  --vinasub-font-vi: 30px;
+  --vinasub-font-orig: 22.5px;
+}
+
+.html5-video-player.ytp-fullscreen .vinasub-size-large {
+  --vinasub-font-vi: 36px;
+  --vinasub-font-orig: 27px;
+}
+
+.html5-video-player.ytp-fullscreen .vinasub-size-extra-large {
+  --vinasub-font-vi: 44px;
+  --vinasub-font-orig: 32px;
+}
+
+/* Thông báo trạng thái nhỏ góc trên/dưới khi đang tải hoặc báo lỗi nhẹ */
+.vinasub-toast-banner {
+  margin-bottom: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background-color: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #E2E8F0;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+
+.vinasub-toast-banner.vinasub-is-hidden {
+  display: none !important;
+}
+
+.vinasub-toast-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #38BDF8;
+}
+
+.vinasub-toast-banner.vinasub-toast-error .vinasub-toast-dot {
+  background-color: #F87171;
+}
+
+.vinasub-toast-banner.vinasub-toast-ready .vinasub-toast-dot {
+  background-color: #34D399;
+}
+
+/* ============================================================================
+ * NÚT BẬT/TẮT PHỤ ĐỀ & THUYẾT MINH TRÊN THANH ĐIỀU KHIỂN YOUTUBE (.ytp-right-controls)
+ * ============================================================================ */
+
+.vinasub-player-btn.ytp-button {
+  position: relative;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: auto !important;
+  min-width: 52px;
+  height: 100%;
+  padding: 0 5px !important;
+  margin: 0 1px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  vertical-align: top;
+  color: #FFFFFF;
+  font-family: "YouTube Noto", Roboto, Arial, sans-serif;
+  user-select: none;
+  opacity: 0.94;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+
+.vinasub-player-btn.ytp-button:hover {
+  opacity: 1;
+}
+
+.vinasub-player-btn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: #FFFFFF;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.vinasub-player-btn:hover .vinasub-player-btn-pill {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+/* Khi VinaSub đang bật và hoạt động */
+.vinasub-player-btn.vinasub-btn-active .vinasub-player-btn-pill {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(52, 211, 153, 0.65);
+}
+
+/* Khi Nút Thuyết minh (Lồng tiếng Việt) đang bật */
+.vinasub-player-btn.vinasub-btn-voice-on .vinasub-player-btn-pill {
+  background: rgba(245, 158, 11, 0.26);
+  border-color: rgba(251, 191, 36, 0.72);
+}
+
+/* Khi VinaSub đang dịch */
+.vinasub-player-btn.vinasub-btn-translating .vinasub-player-btn-pill {
+  background: rgba(14, 165, 233, 0.26);
+  border-color: rgba(56, 189, 248, 0.7);
+}
+
+/* Khi VinaSub hoặc Thuyết minh đang tạm ẩn hoặc tắt */
+.vinasub-player-btn.vinasub-btn-off .vinasub-player-btn-pill {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.15);
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.vinasub-player-btn-label {
+  font-weight: 700;
+}
+
+.vinasub-player-btn-badge {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.38);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #FDE047;
+  white-space: nowrap;
+}
+
+.vinasub-player-btn.vinasub-btn-off .vinasub-player-btn-badge {
+  color: rgba(255, 255, 255, 0.55);
+}

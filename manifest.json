@@ -1,0 +1,70 @@
+{
+  "manifest_version": 3,
+  "name": "IctuSubEdu - Phụ đề & Lồng Tiếng Việt YouTube",
+  "short_name": "IctuSubEdu",
+  "version": "1.1.0",
+  "description": "IctuSubEdu - Tiện ích học tập miễn phí giúp gộp câu thông minh, dịch phụ đề song ngữ và lồng tiếng Việt tự động trên YouTube.",
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.youtube.com/*",
+    "https://translate.googleapis.com/*",
+    "https://clients5.google.com/*",
+    "https://api.mymemory.translated.net/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.openai.com/*",
+    "https://api.groq.com/*",
+    "https://api.deepseek.com/*",
+    "https://openrouter.ai/*"
+  ],
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "IctuSubEdu - Phụ đề & Lồng Tiếng Việt YouTube",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.youtube.com/*"
+      ],
+      "js": [
+        "src/shared/contracts.js",
+        "src/content/spa-watcher.js",
+        "src/content/caption-fetcher.js",
+        "src/content/sentence-merger.js",
+        "src/content/voiceover-engine.js",
+        "src/content/subtitle-overlay.js",
+        "src/content/index.js"
+      ],
+      "css": [
+        "src/content/overlay.css"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/content/main-world-bridge.js"
+      ],
+      "matches": [
+        "https://*.youtube.com/*"
+      ]
+    }
+  ]
+}

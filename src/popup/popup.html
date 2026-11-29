@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IctuSubEdu - Phụ đề &amp; Lồng tiếng Việt YouTube • ICTU</title>
+  <link rel="stylesheet" href="./popup.css" />
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- ======================================================================
+         HEADER THƯƠNG HIỆU & NÚT GẠT TỔNG (MASTER TOGGLE)
+         ====================================================================== -->
+    <header class="app-header">
+      <div class="brand-group">
+        <div class="brand-logo" aria-hidden="true">
+          <img src="../../assets/icons/icon48.png" alt="IctuSubEdu Logo" class="brand-logo-img" />
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <h1 class="brand-name">IctuSubEdu</h1>
+            <span class="brand-tag">ICTU AI</span>
+          </div>
+          <p class="brand-subtitle">Phụ đề &amp; Lồng tiếng Việt YouTube • ICTU</p>
+        </div>
+      </div>
+
+      <label class="master-switch" for="masterEnabledToggle" title="Bật hoặc tắt phụ đề &amp; thuyết minh IctuSubEdu">
+        <input type="checkbox" id="masterEnabledToggle" checked />
+        <span class="switch-track">
+          <span class="switch-label-text" id="masterToggleText">BẬT</span>
+          <span class="switch-thumb"></span>
+        </span>
+      </label>
+    </header>
+
+    <!-- ======================================================================
+         THẺ TRẠNG THÁI VIDEO TRỰC TIẾP (LIVE VIDEO STATUS CARD)
+         ====================================================================== -->
+    <section class="status-card" id="liveStatusCard" aria-live="polite">
+      <div class="status-top-row">
+        <div class="status-badge" id="statusBadge" data-state="IDLE">
+          <span class="status-dot" id="statusDot"></span>
+          <span class="status-badge-text" id="statusBadgeText">Hãy mở một video YouTube để bắt đầu</span>
+        </div>
+        <span class="lang-pill" id="sourceLangPill" hidden>Gốc: Tự động</span>
+      </div>
+
+      <div class="video-title" id="videoTitleText">
+        Chưa phát hiện tab video YouTube đang mở
+      </div>
+
+      <!-- Thanh tiến độ dịch thời gian thực -->
+      <div class="progress-wrapper" id="progressWrapper">
+        <div class="progress-meta">
+          <span class="progress-label" id="progressLabel">Tiến độ chuẩn hóa &amp; dịch câu</span>
+          <span class="progress-numbers" id="progressNumbers">0 / 0 câu</span>
+        </div>
+        <div class="progress-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBarTrack">
+          <div class="progress-bar-fill" id="progressBarFill"></div>
+        </div>
+      </div>
+
+      <!-- Thông báo cảnh báo hoặc fallback thân thiện (ẩn khi bình thường) -->
+      <div class="status-alert" id="statusAlertBox" hidden>
+        <span class="status-alert-icon" aria-hidden="true">⚠</span>
+        <span class="status-alert-text" id="statusAlertText"></span>
+      </div>
+
+      <!-- Hai nút thao tác nhanh ngay trên thẻ trạng thái -->
+      <div class="quick-actions">
+        <button type="button" class="quick-btn" id="btnForceReload" title="Tải lại và dịch lại phụ đề cho video hiện tại">
+          <svg class="btn-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M16.5 10A6.5 6.5 0 1 1 14.4 5.2M16.5 3.5V6.8H13.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Tải lại phụ đề</span>
+        </button>
+        <button type="button" class="quick-btn quick-btn-accent" id="btnQuickToggleMode" title="Chuyển nhanh giữa Song ngữ, Thuần Việt, Chỉ câu gốc">
+          <svg class="btn-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M4 6H16M4 10H12M4 14H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+          <span>Đổi nhanh chế độ</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         KHU VỰC 1: CHẾ ĐỘ HIỂN THỊ (1 CHẠM ÁP DỤNG NGAY)
+         ====================================================================== -->
+    <section class="panel-section" aria-labelledby="headingDisplayMode">
+      <div class="section-header">
+        <h2 class="section-title" id="headingDisplayMode">Chế độ hiển thị</h2>
+        <span class="instant-hint">Chạm là đổi ngay</span>
+      </div>
+
+      <div class="mode-grid" id="displayModeGroup" role="radiogroup" aria-label="Chế độ hiển thị phụ đề">
+        <button type="button" class="mode-card is-active" data-display-mode="BILINGUAL" role="radio" aria-checked="true">
+          <div class="mode-card-icon" aria-hidden="true">
+            <span class="line-pill line-vi">VI</span>
+            <span class="line-pill line-orig">EN</span>
+          </div>
+          <div class="mode-card-content">
+            <span class="mode-card-title">Song ngữ</span>
+            <span class="mode-card-desc">Tiếng Việt + Gốc</span>
+          </div>
+        </button>
+
+        <button type="button" class="mode-card" data-display-mode="VI_ONLY" role="radio" aria-checked="false">
+          <div class="mode-card-icon" aria-hidden="true">
+            <span class="line-pill line-vi-wide">TIẾNG VIỆT</span>
+          </div>
+          <div class="mode-card-content">
+            <span class="mode-card-title">Thuần Việt</span>
+            <span class="mode-card-desc">Chỉ Tiếng Việt</span>
+          </div>
+        </button>
+
+        <button type="button" class="mode-card" data-display-mode="ORIGINAL_ONLY" role="radio" aria-checked="false">
+          <div class="mode-card-icon" aria-hidden="true">
+            <span class="line-pill line-orig-wide">CÂU GỐC</span>
+          </div>
+          <div class="mode-card-content">
+            <span class="mode-card-title">Chỉ câu gốc</span>
+            <span class="mode-card-desc">Đã gộp câu gọn</span>
+          </div>
+        </button>
+
+        <button type="button" class="mode-card" data-display-mode="HIDDEN" role="radio" aria-checked="false">
+          <div class="mode-card-icon" aria-hidden="true">
+            <span class="line-pill line-muted">ẨN</span>
+          </div>
+          <div class="mode-card-content">
+            <span class="mode-card-title">Tạm ẩn</span>
+            <span class="mode-card-desc">Tắt khung phụ đề</span>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         KHU VỰC LỒNG TIẾNG VIỆT (THUYẾT MINH TỰ ĐỘNG)
+         ====================================================================== -->
+    <section class="panel-section voiceover-section" id="voiceoverSection" aria-labelledby="headingVoiceover">
+      <div class="voiceover-header">
+        <div class="voiceover-title-group">
+          <div class="voiceover-title-row">
+            <h2 class="section-title" id="headingVoiceover">🔊 Lồng Tiếng Việt (Thuyết Minh Tự Động)</h2>
+          </div>
+          <span class="voiceover-status-badge is-active" id="voiceoverStatusBadge">Đang bật thuyết minh</span>
+        </div>
+
+        <label class="mini-switch" for="voiceoverEnabledToggle" title="Bật hoặc tắt thuyết minh tiếng Việt tự động">
+          <input type="checkbox" id="voiceoverEnabledToggle" checked />
+          <span class="mini-switch-track">
+            <span class="mini-switch-thumb"></span>
+          </span>
+        </label>
+      </div>
+
+      <div class="voiceover-body" id="voiceoverBody">
+        <!-- Chọn Nguồn Giọng Đọc (ttsProvider) -->
+        <div class="control-block">
+          <div class="control-label-row">
+            <span class="control-label">Nguồn giọng đọc Tiếng Việt</span>
+          </div>
+          <div class="tts-provider-list" id="ttsProviderGroup" role="radiogroup" aria-label="Chọn nguồn giọng đọc tiếng Việt">
+            <button type="button" class="tts-card is-active" data-tts-provider="GOOGLE_TTS" role="radio" aria-checked="true">
+              <span class="style-radio-dot"></span>
+              <div class="tts-card-text">
+                <div class="tts-card-top">
+                  <span class="tts-card-title">Google Giọng Việt</span>
+                  <span class="provider-tag tag-free">Miễn phí • Chuẩn &amp; Ổn định nhất</span>
+                </div>
+                <span class="tts-card-desc">Hoạt động ngay trên mọi máy tính không cần cài thêm gói giọng</span>
+              </div>
+            </button>
+
+            <button type="button" class="tts-card" data-tts-provider="WEB_SPEECH" role="radio" aria-checked="false">
+              <span class="style-radio-dot"></span>
+              <div class="tts-card-text">
+                <div class="tts-card-top">
+                  <span class="tts-card-title">Giọng Hệ Điều Hành</span>
+                  <span class="provider-tag tag-ai">Microsoft HoaiMy / NamMinh Natural</span>
+                </div>
+                <span class="tts-card-desc">Tận dụng giọng đọc tự nhiên có sẵn trên Windows / Edge / macOS</span>
+              </div>
+            </button>
+
+            <button type="button" class="tts-card" data-tts-provider="OPENAI_TTS" role="radio" aria-checked="false">
+              <span class="style-radio-dot"></span>
+              <div class="tts-card-text">
+                <div class="tts-card-top">
+                  <span class="tts-card-title">OpenAI Neural Voice</span>
+                  <span class="provider-tag tag-custom">Giọng AI cảm xúc cao cấp</span>
+                </div>
+                <span class="tts-card-desc">Giọng đọc AI đa cảm xúc qua OpenAI Speech (cần nhập OpenAI API Key)</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Chọn Màu Giọng (voiceGender) -->
+        <div class="control-block">
+          <div class="control-label-row">
+            <span class="control-label">Màu giọng thuyết minh</span>
+          </div>
+          <div class="segmented-pills segmented-two" id="voiceGenderGroup" role="radiogroup" aria-label="Chọn màu giọng thuyết minh">
+            <button type="button" class="pill-btn is-active" data-voice-gender="FEMALE" role="radio" aria-checked="true">
+              👩 Giọng Nữ truyền cảm
+            </button>
+            <button type="button" class="pill-btn" data-voice-gender="MALE" role="radio" aria-checked="false">
+              👨 Giọng Nam trầm ấm
+            </button>
+          </div>
+        </div>
+
+        <!-- Tốc độ đọc cơ bản (voiceSpeed) + Checkbox autoFitVoiceSpeed -->
+        <div class="control-block">
+          <div class="control-label-row">
+            <label class="control-label" for="voiceSpeedSlider">Tốc độ đọc cơ bản</label>
+            <span class="control-value" id="voiceSpeedValueLabel">1.05x</span>
+          </div>
+          <input
+            type="range"
+            id="voiceSpeedSlider"
+            class="range-slider"
+            min="0.8"
+            max="1.5"
+            step="0.05"
+            value="1.05"
+          />
+          <label class="checkbox-row" for="chkAutoFitVoiceSpeed">
+            <input type="checkbox" id="chkAutoFitVoiceSpeed" checked />
+            <span class="checkbox-custom"></span>
+            <span class="checkbox-text">Tự động tăng tốc câu dài để khớp miệng người nói</span>
+          </label>
+        </div>
+
+        <!-- Âm lượng thuyết minh (voiceVolume) -->
+        <div class="control-block">
+          <div class="control-label-row">
+            <label class="control-label" for="voiceVolumeSlider">Âm lượng giọng thuyết minh</label>
+            <span class="control-value" id="voiceVolumeValueLabel">100%</span>
+          </div>
+          <input
+            type="range"
+            id="voiceVolumeSlider"
+            class="range-slider"
+            min="0"
+            max="100"
+            step="5"
+            value="100"
+          />
+        </div>
+
+        <!-- Hạ âm gốc YouTube (Smart Audio Ducking) -->
+        <div class="ducking-card">
+          <label class="checkbox-row" for="chkDuckingEnabled">
+            <input type="checkbox" id="chkDuckingEnabled" checked />
+            <span class="checkbox-custom"></span>
+            <span class="checkbox-text">Tự động hạ nhỏ tiếng gốc video khi đang thuyết minh</span>
+          </label>
+
+          <div class="control-block" id="originalVolumeBlock">
+            <div class="control-label-row">
+              <label class="control-label" for="originalVideoVolumeSlider">Âm lượng gốc YouTube khi thuyết minh</label>
+              <span class="control-value" id="originalVideoVolumeValueLabel">22%</span>
+            </div>
+            <input
+              type="range"
+              id="originalVideoVolumeSlider"
+              class="range-slider"
+              min="0"
+              max="100"
+              step="2"
+              value="22"
+            />
+          </div>
+        </div>
+
+        <!-- Nút Nghe thử giọng thuyết minh -->
+        <div class="voiceover-test-row">
+          <button type="button" class="test-voice-btn" id="btnTestVoiceover">
+            <span id="btnTestVoiceoverLabel">🔊 Nghe thử giọng thuyết minh</span>
+          </button>
+          <div class="test-result-box" id="testVoiceoverResult" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         KHU VỰC 2: VĂN PHONG TIẾNG VIỆT (STYLE SELECTOR)
+         ====================================================================== -->
+    <section class="panel-section" aria-labelledby="headingStyleSelector">
+      <div class="section-header">
+        <h2 class="section-title" id="headingStyleSelector">Văn phong Tiếng Việt</h2>
+        <span class="section-badge" id="activeStyleBadge">Tự nhiên</span>
+      </div>
+
+      <div class="style-list" id="translationStyleGroup" role="radiogroup" aria-label="Chọn văn phong dịch tiếng Việt">
+        <button type="button" class="style-option is-active" data-style="NATURAL" role="radio" aria-checked="true">
+          <span class="style-radio-dot"></span>
+          <div class="style-text">
+            <span class="style-name">Tự nhiên / Đời thường</span>
+            <span class="style-desc">Mượt mà, gần gũi như người Việt nói chuyện</span>
+          </div>
+        </button>
+
+        <button type="button" class="style-option" data-style="TECHNICAL" role="radio" aria-checked="false">
+          <span class="style-radio-dot"></span>
+          <div class="style-text">
+            <span class="style-name">Công nghệ / Lập trình</span>
+            <span class="style-desc">Giữ nguyên thuật ngữ chuyên ngành tiếng Anh</span>
+          </div>
+        </button>
+
+        <button type="button" class="style-option" data-style="ACADEMIC" role="radio" aria-checked="false">
+          <span class="style-radio-dot"></span>
+          <div class="style-text">
+            <span class="style-name">Học thuật / Bài giảng</span>
+            <span class="style-desc">Chính xác, trang trọng, rõ ý</span>
+          </div>
+        </button>
+
+        <button type="button" class="style-option" data-style="CASUAL" role="radio" aria-checked="false">
+          <span class="style-radio-dot"></span>
+          <div class="style-text">
+            <span class="style-name">Giải trí / Vlog / Phim</span>
+            <span class="style-desc">Sinh động, giàu cảm xúc</span>
+          </div>
+        </button>
+
+        <button type="button" class="style-option" data-style="LITERAL" role="radio" aria-checked="false">
+          <span class="style-radio-dot"></span>
+          <div class="style-text">
+            <span class="style-name">Dịch sát nghĩa</span>
+            <span class="style-desc">Hỗ trợ đối chiếu học ngoại ngữ</span>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         KHU VỰC 3: TÙY CHỈNH GIAO DIỆN & KHUNG XEM TRƯỚC TRỰC TIẾP
+         ====================================================================== -->
+    <section class="panel-section" aria-labelledby="headingAppearance">
+      <div class="section-header">
+        <h2 class="section-title" id="headingAppearance">Giao diện &amp; Xem trước phụ đề</h2>
+        <span class="instant-hint">Thời gian thực</span>
+      </div>
+
+      <!-- Khung xem trước trực tiếp (Live Subtitle Preview Box) -->
+      <div class="preview-stage" id="subtitlePreviewStage">
+        <div class="preview-video-backdrop">
+          <span class="preview-tag">XEM TRƯỚC TRÊN VIDEO</span>
+        </div>
+        <div class="preview-subtitle-box" id="previewSubtitleBox">
+          <div class="preview-line preview-line-vi" id="previewLineVi">
+            Chào mừng bạn đến với trải nghiệm phụ đề tiếng Việt mượt mà và tự nhiên nhất.
+          </div>
+          <div class="preview-line preview-line-orig" id="previewLineOrig">
+            Welcome to the smoothest and most natural Vietnamese subtitle experience.
+          </div>
+        </div>
+      </div>
+
+      <!-- Điều chỉnh kích cỡ chữ -->
+      <div class="control-block">
+        <div class="control-label-row">
+          <span class="control-label">Kích cỡ chữ</span>
+          <span class="control-value" id="fontSizeValueLabel">Vừa (Mặc định)</span>
+        </div>
+        <div class="segmented-pills" id="fontSizeGroup" role="radiogroup" aria-label="Kích cỡ chữ phụ đề">
+          <button type="button" class="pill-btn" data-font-size="SMALL" role="radio" aria-checked="false">Nhỏ</button>
+          <button type="button" class="pill-btn is-active" data-font-size="MEDIUM" role="radio" aria-checked="true">Vừa</button>
+          <button type="button" class="pill-btn" data-font-size="LARGE" role="radio" aria-checked="false">Lớn</button>
+          <button type="button" class="pill-btn" data-font-size="EXTRA_LARGE" role="radio" aria-checked="false">Rất lớn</button>
+        </div>
+      </div>
+
+      <!-- Thứ tự dòng song ngữ -->
+      <div class="control-block" id="bilingualOrderBlock">
+        <div class="control-label-row">
+          <span class="control-label">Thứ tự dòng song ngữ</span>
+        </div>
+        <div class="segmented-pills segmented-two" id="bilingualOrderGroup" role="radiogroup" aria-label="Thứ tự dòng song ngữ">
+          <button type="button" class="pill-btn is-active" data-bilingual-order="VI_TOP" role="radio" aria-checked="true">
+            Tiếng Việt ở trên
+          </button>
+          <button type="button" class="pill-btn" data-bilingual-order="ORIG_TOP" role="radio" aria-checked="false">
+            Ngôn ngữ gốc ở trên
+          </button>
+        </div>
+      </div>
+
+      <!-- Độ mờ nền phụ đề -->
+      <div class="control-block">
+        <div class="control-label-row">
+          <label class="control-label" for="opacitySlider">Độ đậm nền hộp phụ đề</label>
+          <span class="control-value" id="opacityValueLabel">75%</span>
+        </div>
+        <input
+          type="range"
+          id="opacitySlider"
+          class="range-slider"
+          min="0"
+          max="100"
+          step="5"
+          value="75"
+        />
+      </div>
+
+      <!-- Chọn màu chữ Tiếng Việt & Màu chữ Gốc -->
+      <div class="color-controls-grid">
+        <div class="color-control-card">
+          <div class="color-header">
+            <label class="control-label" for="colorPickerVi">Màu chữ Tiếng Việt</label>
+            <input type="color" id="colorPickerVi" class="native-color-input" value="#FFFFFF" title="Chọn màu tùy ý cho dòng Tiếng Việt" />
+          </div>
+          <div class="color-swatches" id="colorSwatchesVi">
+            <button type="button" class="color-swatch is-active" data-color-vi="#FFFFFF" title="Trắng chuẩn (#FFFFFF)">
+              <span class="swatch-circle swatch-white"></span>
+              <span class="swatch-name">Trắng</span>
+            </button>
+            <button type="button" class="color-swatch" data-color-vi="#4FC3F7" title="Xanh ngọc dịu mắt (#4FC3F7)">
+              <span class="swatch-circle swatch-cyan"></span>
+              <span class="swatch-name">Xanh ngọc</span>
+            </button>
+            <button type="button" class="color-swatch" data-color-vi="#81C784" title="Xanh lá dịu (#81C784)">
+              <span class="swatch-circle swatch-green"></span>
+              <span class="swatch-name">Xanh lá</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="color-control-card">
+          <div class="color-header">
+            <label class="control-label" for="colorPickerOrig">Màu chữ Câu gốc</label>
+            <input type="color" id="colorPickerOrig" class="native-color-input" value="#FFD54F" title="Chọn màu tùy ý cho dòng ngôn ngữ gốc" />
+          </div>
+          <div class="color-swatches" id="colorSwatchesOrig">
+            <button type="button" class="color-swatch is-active" data-color-orig="#FFD54F" title="Vàng ấm dễ phân biệt (#FFD54F)">
+              <span class="swatch-circle swatch-amber"></span>
+              <span class="swatch-name">Vàng ấm</span>
+            </button>
+            <button type="button" class="color-swatch" data-color-orig="#E0E0E0" title="Xám dịu nhẹ (#E0E0E0)">
+              <span class="swatch-circle swatch-gray"></span>
+              <span class="swatch-name">Xám dịu</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Checkbox tự động ẩn phụ đề gốc YouTube -->
+      <label class="checkbox-row" for="chkHideNativeCaptions">
+        <input type="checkbox" id="chkHideNativeCaptions" checked />
+        <span class="checkbox-custom"></span>
+        <span class="checkbox-text">Tự động ẩn phụ đề gốc đè lên của YouTube</span>
+      </label>
+    </section>
+
+    <!-- ======================================================================
+         KHU VỰC 4: NGUỒN DỊCH & NÂNG CẤP AI (COLLAPSIBLE / ACCORDION)
+         ====================================================================== -->
+    <details class="panel-section accordion-section" id="aiProviderAccordion">
+      <summary class="accordion-summary">
+        <div class="accordion-title-group">
+          <span class="accordion-title">Nguồn dịch &amp; Nâng cấp AI</span>
+          <span class="provider-active-pill" id="activeProviderPill">Miễn phí • Dùng ngay</span>
+        </div>
+        <svg class="accordion-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </summary>
+
+      <div class="accordion-body">
+        <p class="accordion-helper">
+          Chế độ <strong>Miễn phí</strong> hoạt động ngay không cần cài đặt. Nếu bạn có khóa AI riêng, hãy bật Gemini để dịch xưng hô tự nhiên theo mạch hội thoại.
+        </p>
+
+        <div class="provider-cards" id="providerGroup" role="radiogroup" aria-label="Chọn nguồn dịch">
+          <button type="button" class="provider-card is-active" data-provider="FREE_GTX" role="radio" aria-checked="true">
+            <div class="provider-card-top">
+              <span class="provider-radio-dot"></span>
+              <span class="provider-title">Miễn phí (Google GTX + Gộp câu thông minh)</span>
+              <span class="provider-tag tag-free">Khuyên dùng</span>
+            </div>
+            <p class="provider-desc">Dùng ngay không cần cài đặt hay tài khoản, tốc độ phản hồi tức thì.</p>
+          </button>
+
+          <button type="button" class="provider-card" data-provider="GEMINI" role="radio" aria-checked="false">
+            <div class="provider-card-top">
+              <span class="provider-radio-dot"></span>
+              <span class="provider-title">Google Gemini AI</span>
+              <span class="provider-tag tag-ai">Xưng hô tự nhiên</span>
+            </div>
+            <p class="provider-desc">Hiểu sâu ngữ cảnh video, tự động chọn đại từ (mình/bạn, anh/em, thầy/các bạn) mượt mà.</p>
+          </button>
+
+          <button type="button" class="provider-card" data-provider="OPENAI_COMPATIBLE" role="radio" aria-checked="false">
+            <div class="provider-card-top">
+              <span class="provider-radio-dot"></span>
+              <span class="provider-title">OpenAI / Groq / DeepSeek</span>
+              <span class="provider-tag tag-custom">Tùy chỉnh</span>
+            </div>
+            <p class="provider-desc">Kết nối với GPT-4o mini, Groq, DeepSeek hoặc bất kỳ máy chủ tương thích chuẩn OpenAI.</p>
+          </button>
+        </div>
+
+        <!-- Khung nhập cấu hình AI (Chỉ hiện khi chọn GEMINI hoặc OPENAI_COMPATIBLE) -->
+        <div class="ai-config-panel" id="aiConfigPanel" hidden>
+          <!-- Model AI + Gợi ý nhanh -->
+          <div class="field-group">
+            <label class="field-label" for="inputAiModel">Tên mô hình AI (Model)</label>
+            <input
+              type="text"
+              id="inputAiModel"
+              class="text-input"
+              placeholder="Ví dụ: gemini-2.5-flash"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <div class="model-presets" id="modelPresetsGroup">
+              <span class="preset-hint">Gợi ý nhanh:</span>
+              <button type="button" class="preset-chip" data-model-preset="gemini-2.5-flash">gemini-2.5-flash</button>
+              <button type="button" class="preset-chip" data-model-preset="gemini-2.0-flash">gemini-2.0-flash</button>
+              <button type="button" class="preset-chip" data-model-preset="gpt-4o-mini">gpt-4o-mini</button>
+            </div>
+          </div>
+
+          <!-- API Key + Nút ẩn/hiện -->
+          <div class="field-group">
+            <label class="field-label" for="inputApiKey">Mã khóa API (API Key)</label>
+            <div class="password-input-wrapper">
+              <input
+                type="password"
+                id="inputApiKey"
+                class="text-input has-trailing-btn"
+                placeholder="Dán API Key của bạn vào đây..."
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button
+                type="button"
+                class="icon-toggle-btn"
+                id="btnToggleApiKeyVisibility"
+                title="Hiện hoặc ẩn mã khóa API"
+                aria-label="Hiện hoặc ẩn mã khóa API"
+              >
+                <span id="apiKeyVisibilityLabel">Hiện</span>
+              </button>
+            </div>
+            <span class="field-note">Khóa của bạn chỉ lưu an toàn ngay trên trình duyệt này.</span>
+          </div>
+
+          <!-- Custom Endpoint (Chỉ hiển thị khi chọn OPENAI_COMPATIBLE) -->
+          <div class="field-group" id="customEndpointGroup" hidden>
+            <label class="field-label" for="inputCustomEndpoint">Đường dẫn API tùy chỉnh (Endpoint URL)</label>
+            <input
+              type="url"
+              id="inputCustomEndpoint"
+              class="text-input"
+              placeholder="Để trống nếu dùng mặc định https://api.openai.com/v1/chat/completions"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+
+          <!-- Nút Kiểm tra kết nối AI & Kết quả -->
+          <div class="test-connection-row">
+            <button type="button" class="test-ai-btn" id="btnTestProviderConnection">
+              <span id="testBtnLabel">Kiểm tra kết nối AI</span>
+            </button>
+            <div class="test-result-box" id="testConnectionResult" hidden></div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- ======================================================================
+         FOOTER: THỐNG KÊ BỘ NHỚ ĐỆM & KHÔI PHỤC MẶC ĐỊNH
+         ====================================================================== -->
+    <footer class="app-footer">
+      <div class="cache-info-row">
+        <div class="cache-stats-text" id="cacheStatsText">
+          Bộ nhớ đệm: <strong>0 video</strong> đã lưu
+        </div>
+        <div class="footer-actions">
+          <button type="button" class="footer-link-btn" id="btnClearCache" title="Xóa các bản dịch đã lưu trong bộ nhớ đệm">
+            Xóa bộ nhớ đệm
+          </button>
+          <span class="footer-divider" aria-hidden="true">•</span>
+          <button type="button" class="footer-link-btn footer-reset-btn" id="btnResetSettings" title="Đưa toàn bộ cài đặt về trạng thái chuẩn ban đầu">
+            Khôi phục mặc định
+          </button>
+        </div>
+      </div>
+      <div class="toast-feedback" id="toastFeedback" role="status" aria-live="polite" hidden></div>
+    </footer>
+  </div>
+
+  <script type="module" src="./popup.js"></script>
+</body>
+</html>
