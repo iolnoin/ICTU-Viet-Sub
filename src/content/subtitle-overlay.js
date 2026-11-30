@@ -274,10 +274,24 @@
 
       const player =
         document.getElementById('movie_player') ||
-        document.querySelector('.html5-video-player');
+        document.querySelector('.html5-video-player') ||
+        document.querySelector('[data-purpose="video-player"]') ||
+        document.querySelector('.shaka-video-container') ||
+        document.querySelector('[class*="video-player--container"]') ||
+        document.querySelector('video')?.parentElement;
 
       if (!player) {
         return false;
+      }
+
+      // Đảm bảo container player trên Udemy có position != static để Overlay định vị chuẩn xác cả khi Fullscreen
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        try {
+          const computedPos = window.getComputedStyle(player).position;
+          if (computedPos === 'static') {
+            player.style.position = 'relative';
+          }
+        } catch (_e) {}
       }
 
       this.playerEl = player;
@@ -346,12 +360,22 @@
       }
 
       const rightControls = player.querySelector('.ytp-right-controls');
-      if (!rightControls) {
-        return;
+      const isFloatingMode = !rightControls;
+      let targetHost = rightControls;
+
+      if (isFloatingMode) {
+        let floatingBar = player.querySelector('#vinasub-floating-pill');
+        if (!floatingBar) {
+          floatingBar = document.createElement('div');
+          floatingBar.id = 'vinasub-floating-pill';
+          floatingBar.className = 'vinasub-floating-pill';
+          player.appendChild(floatingBar);
+        }
+        targetHost = floatingBar;
       }
 
-      const existingSubBtn = rightControls.querySelector('#vinasub-player-toggle-btn');
-      const existingVoiceBtn = rightControls.querySelector('#vinasub-player-voiceover-btn');
+      const existingSubBtn = targetHost.querySelector('#vinasub-player-toggle-btn');
+      const existingVoiceBtn = targetHost.querySelector('#vinasub-player-voiceover-btn');
 
       if (
         existingSubBtn &&
@@ -374,7 +398,9 @@
       const btn = document.createElement('button');
       btn.id = 'vinasub-player-toggle-btn';
       btn.type = 'button';
-      btn.className = 'ytp-button vinasub-player-btn vinasub-btn-active';
+      btn.className = isFloatingMode
+        ? 'vinasub-player-btn vinasub-floating-btn vinasub-btn-active'
+        : 'ytp-button vinasub-player-btn vinasub-btn-active';
       btn.setAttribute('aria-label', 'IctuSubEdu - Chuyển chế độ phụ đề tiếng Việt');
 
       const pill = document.createElement('span');
@@ -397,7 +423,9 @@
       const voiceBtn = document.createElement('button');
       voiceBtn.id = 'vinasub-player-voiceover-btn';
       voiceBtn.type = 'button';
-      voiceBtn.className = 'ytp-button vinasub-player-btn vinasub-btn-voice-on';
+      voiceBtn.className = isFloatingMode
+        ? 'vinasub-player-btn vinasub-floating-btn vinasub-btn-voice-on'
+        : 'ytp-button vinasub-player-btn vinasub-btn-voice-on';
       voiceBtn.setAttribute('aria-label', 'Bật hoặc tắt Lồng tiếng Việt (Thuyết minh tự động)');
 
       const voicePill = document.createElement('span');
@@ -416,14 +444,14 @@
       voiceBtn.appendChild(voicePill);
       voiceBtn.addEventListener('click', this._boundOnVoiceControlClick);
 
-      // Chèn cả 2 nút vào đầu `.ytp-right-controls`
-      const anchor = rightControls.firstChild;
-      if (anchor) {
-        rightControls.insertBefore(btn, anchor);
-        rightControls.insertBefore(voiceBtn, anchor);
+      // Chèn cả 2 nút vào thanh điều khiển YouTube hoặc Floating Pill trên Udemy
+      if (!isFloatingMode && targetHost.firstChild) {
+        const anchor = targetHost.firstChild;
+        targetHost.insertBefore(btn, anchor);
+        targetHost.insertBefore(voiceBtn, anchor);
       } else {
-        rightControls.appendChild(btn);
-        rightControls.appendChild(voiceBtn);
+        targetHost.appendChild(btn);
+        targetHost.appendChild(voiceBtn);
       }
 
       this.controlBtnEl = btn;

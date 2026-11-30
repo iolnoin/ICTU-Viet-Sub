@@ -22,9 +22,41 @@
   };
 
   /**
-   * Trích xuất `videoId` từ một đường dẫn URL YouTube (`/watch?v=...` hoặc `/shorts/...`).
+   * Nhận diện nền tảng học tập từ URL (`'YOUTUBE'`, `'UDEMY'`, hoặc `'UNKNOWN'`).
    * @param {string} [urlString]
-   * @returns {string} Chuỗi `videoId` (thường 11 ký tự) hoặc chuỗi rỗng `""` nếu không phải trang xem video
+   * @returns {'YOUTUBE' | 'UDEMY' | 'UNKNOWN'}
+   */
+  function detectPlatformFromUrl(urlString) {
+    const targetUrl =
+      typeof urlString === 'string'
+        ? urlString
+        : typeof window !== 'undefined' && window.location
+          ? window.location.href
+          : '';
+
+    if (!targetUrl) {
+      return 'UNKNOWN';
+    }
+    try {
+      const parsed = new URL(targetUrl, 'https://www.youtube.com');
+      const host = (parsed.hostname || '').toLowerCase();
+      if (host === 'udemy.com' || host.endsWith('.udemy.com') || host.endsWith('.udemybusiness.com')) {
+        return 'UDEMY';
+      }
+      if (host === 'youtube.com' || host.endsWith('.youtube.com')) {
+        return 'YOUTUBE';
+      }
+      return 'UNKNOWN';
+    } catch (_err) {
+      return 'UNKNOWN';
+    }
+  }
+
+  /**
+   * Trích xuất `videoId` từ đường dẫn URL YouTube (`/watch?v=...`, `/shorts/...`)
+   * HOẶC Udemy (`/course/.../learn/lecture/<lectureId>` -> `'udemy_<lectureId>'`).
+   * @param {string} [urlString]
+   * @returns {string}
    */
   function extractVideoIdFromUrl(urlString) {
     const targetUrl =
@@ -40,6 +72,23 @@
 
     try {
       const parsed = new URL(targetUrl, 'https://www.youtube.com');
+      const host = (parsed.hostname || '').toLowerCase();
+
+      // 1. Udemy / Udemy Business lecture URL: /course/<slug>/learn/lecture/<lectureId>
+      if (host === 'udemy.com' || host.endsWith('.udemy.com') || host.endsWith('.udemybusiness.com')) {
+        const lectureMatch = parsed.pathname.match(/\/learn\/lecture\/(\d+)/i);
+        if (lectureMatch && lectureMatch[1]) {
+          return `udemy_${lectureMatch[1]}`;
+        }
+        // Course preview video page (nếu người dùng xem video giới thiệu khóa học)
+        const coursePreviewMatch = parsed.pathname.match(/^\/course\/([^/]+)\/?$/i);
+        if (coursePreviewMatch && coursePreviewMatch[1] && typeof document !== 'undefined' && document.querySelector('video')) {
+          return `udemy_preview_${coursePreviewMatch[1].slice(0, 32)}`;
+        }
+        return '';
+      }
+
+      // 2. YouTube URLs
       if (parsed.pathname === '/watch') {
         const v = parsed.searchParams.get('v');
         return v ? v.trim() : '';
@@ -298,12 +347,14 @@
   // Gắn vào namespace globalThis.VinaSubContent
   root.VinaSubContent = root.VinaSubContent || {};
   root.VinaSubContent.SpaWatcher = SpaWatcher;
+  root.VinaSubContent.detectPlatformFromUrl = detectPlatformFromUrl;
   root.VinaSubContent.extractVideoIdFromUrl = extractVideoIdFromUrl;
   root.VinaSubContent.generateSessionId = generateSessionId;
 
   if (typeof module !== 'undefined' && module && module.exports) {
     module.exports = {
       SpaWatcher,
+      detectPlatformFromUrl,
       extractVideoIdFromUrl,
       generateSessionId
     };

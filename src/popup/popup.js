@@ -237,7 +237,7 @@ async function findActiveTab() {
 }
 
 /**
- * Kiểm tra một URL có phải là trang YouTube hay không.
+ * Kiểm tra một URL có phải là trang học tập được hỗ trợ (YouTube, Udemy, Udemy Business) hay không.
  * @param {string} [url]
  * @returns {boolean}
  */
@@ -245,7 +245,7 @@ function isYoutubeUrl(url) {
   if (typeof url !== 'string') {
     return false;
   }
-  return /^https:\/\/([a-z0-9-]+\.)?youtube\.com\//i.test(url);
+  return /^https:\/\/([a-z0-9-]+\.)?(youtube\.com|udemy\.com|udemybusiness\.com)\//i.test(url);
 }
 
 /**

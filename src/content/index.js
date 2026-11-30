@@ -499,6 +499,8 @@
       const video =
         document.querySelector('#movie_player video.html5-main-video') ||
         document.querySelector('video.html5-main-video') ||
+        document.querySelector('[data-purpose="video-player"] video') ||
+        document.querySelector('.shaka-video-container video') ||
         document.querySelector('video');
 
       if (!video) {

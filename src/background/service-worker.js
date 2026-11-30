@@ -237,13 +237,16 @@ export async function broadcastToYoutubeTabs(type, payload) {
 
   const tabs = await new Promise((resolve) => {
     try {
-      chrome.tabs.query({ url: '*://*.youtube.com/*' }, (foundTabs) => {
-        if (chrome.runtime && chrome.runtime.lastError) {
-          resolve([]);
-          return;
+      chrome.tabs.query(
+        { url: ['*://*.youtube.com/*', '*://*.udemy.com/*', '*://*.udemybusiness.com/*'] },
+        (foundTabs) => {
+          if (chrome.runtime && chrome.runtime.lastError) {
+            resolve([]);
+            return;
+          }
+          resolve(foundTabs || []);
         }
-        resolve(foundTabs || []);
-      });
+      );
     } catch (_err) {
       resolve([]);
     }

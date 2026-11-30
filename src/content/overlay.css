@@ -291,3 +291,49 @@
 .vinasub-player-btn.vinasub-btn-off .vinasub-player-btn-badge {
   color: rgba(255, 255, 255, 0.55);
 }
+
+/* ============================================================================
+   UDEMY FLOATING MINI CONTROL PILL (Tự ẩn khi không rê chuột để không che code)
+   ============================================================================ */
+
+.vinasub-floating-pill {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2147483640;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: rgba(15, 18, 28, 0.82);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 220ms ease, transform 220ms ease;
+  pointer-events: auto;
+}
+
+[data-purpose="video-player"]:hover .vinasub-floating-pill,
+.shaka-video-container:hover .vinasub-floating-pill,
+[class*="video-player--container"]:hover .vinasub-floating-pill,
+.vinasub-floating-pill:hover,
+.vinasub-floating-pill:focus-within {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.vinasub-floating-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  color: #ffffff;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}

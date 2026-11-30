@@ -123,8 +123,10 @@ async function runTests() {
 
   // 3. Kiểm tra Subagent A: CaptionFetcher & SentenceMerger & Lookahead Scheduler
   const {
+    detectPlatformFromUrl,
     extractVideoIdFromUrl,
     parseTimedtextPayload,
+    parseVttTimedtext,
     SentenceMerger,
     VoiceoverEngine,
     computeDynamicSpeechRate,
@@ -135,6 +137,37 @@ async function runTests() {
 
   assert.equal(extractVideoIdFromUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10s'), 'dQw4w9WgXcQ');
   assert.equal(extractVideoIdFromUrl('https://www.youtube.com/shorts/abc123XYZ89'), 'abc123XYZ89');
+  assert.equal(
+    extractVideoIdFromUrl('https://www.udemy.com/course/python-bootcamp/learn/lecture/12345678#overview'),
+    'udemy_12345678',
+    'Phải nhận diện chính xác lectureId từ URL Udemy'
+  );
+  assert.equal(
+    detectPlatformFromUrl('https://ictu.udemybusiness.com/course/ai/learn/lecture/998877'),
+    'UDEMY',
+    'Phải nhận diện nền tảng Udemy Business'
+  );
+
+  // Test WebVTT (.vtt) parser cho Udemy
+  const sampleVtt = `WEBVTT
+
+1
+00:00:01.000 --> 00:00:03.500 align:start
+<i>Welcome</i> to this Python lecture,
+
+2
+00:00:03.600 --> 00:00:06.200
+where we build a REST API from scratch.
+
+3
+00:07.000 --> 00:10.500
+<c>Let's dive deep into the code!</c>`;
+
+  const vttCues = parseTimedtextPayload(sampleVtt, false);
+  assert.equal(vttCues.length, 3, 'Phải parse đúng 3 cue từ WebVTT của Udemy');
+  assert.equal(vttCues[0].text, 'Welcome to this Python lecture,', 'Phải lọc sạch thẻ <i> trong VTT');
+  assert.equal(vttCues[2].startMs, 7000, 'Phải parse đúng định dạng MM:SS.mmm trong VTT');
+  assert.equal(vttCues[2].text, "Let's dive deep into the code!");
 
   const sampleJson3 = JSON.stringify({
     events: [
