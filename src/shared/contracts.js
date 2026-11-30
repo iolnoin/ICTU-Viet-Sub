@@ -303,6 +303,7 @@
    * @readonly
    */
   const TTS_PROVIDERS = Object.freeze({
+    AUTO_BEST_FREE: 'AUTO_BEST_FREE',
     GOOGLE_TTS: 'GOOGLE_TTS',
     WEB_SPEECH: 'WEB_SPEECH',
     OPENAI_TTS: 'OPENAI_TTS'
@@ -519,13 +520,15 @@
     textColorOriginal: '#FFD54F',
     // Cấu hình Lồng tiếng Việt (Vietnamese Voiceover / Thuyết minh tự động)
     voiceoverEnabled: true,
-    ttsProvider: TTS_PROVIDERS.GOOGLE_TTS,
+    ttsProvider: TTS_PROVIDERS.AUTO_BEST_FREE,
     voiceGender: VOICE_GENDERS.FEMALE,
     voiceSpeed: 1.05,
     voiceVolume: 1.0,
     duckingEnabled: true,
     originalVideoVolume: 0.22,
-    autoFitVoiceSpeed: true
+    autoFitVoiceSpeed: true,
+    smartTailFinish: true,
+    normalizeTechPronunciation: true
   });
 
   /**
@@ -780,6 +783,20 @@
         ? input.autoFitVoiceSpeed
         : Boolean(base.autoFitVoiceSpeed);
 
+    const smartTailFinish =
+      typeof input.smartTailFinish === 'boolean'
+        ? input.smartTailFinish
+        : base.smartTailFinish !== undefined
+          ? Boolean(base.smartTailFinish)
+          : DEFAULT_SETTINGS.smartTailFinish;
+
+    const normalizeTechPronunciation =
+      typeof input.normalizeTechPronunciation === 'boolean'
+        ? input.normalizeTechPronunciation
+        : base.normalizeTechPronunciation !== undefined
+          ? Boolean(base.normalizeTechPronunciation)
+          : DEFAULT_SETTINGS.normalizeTechPronunciation;
+
     return {
       enabled,
       displayMode,
@@ -801,7 +818,9 @@
       voiceVolume,
       duckingEnabled,
       originalVideoVolume,
-      autoFitVoiceSpeed
+      autoFitVoiceSpeed,
+      smartTailFinish,
+      normalizeTechPronunciation
     };
   }
 

@@ -1082,9 +1082,28 @@ function bindUIEvents() {
         dom.testVoiceoverResult.hidden = false;
       };
 
-      // Nếu người dùng chủ động chọn WEB_SPEECH thì phát trực tiếp bằng window.speechSynthesis
-      if (currentSettings.ttsProvider === TTS_PROVIDERS.WEB_SPEECH) {
-        playWithWebSpeechFallback();
+      // Nếu chọn WEB_SPEECH, hoặc AUTO_BEST_FREE khi máy có sẵn giọng Neural Natural (Microsoft HoaiMy / NamMinh)
+      const hasLocalNaturalViVoice =
+        typeof window !== 'undefined' &&
+        'speechSynthesis' in window &&
+        (window.speechSynthesis.getVoices() || []).some(
+          (v) =>
+            v &&
+            ((v.lang && v.lang.toLowerCase().startsWith('vi')) ||
+              (v.name && /vietnam|tiếng việt|hoaimy|namminh/i.test(v.name))) &&
+            v.name &&
+            /natural|online|hoaimy|namminh/i.test(v.name)
+        );
+
+      if (
+        currentSettings.ttsProvider === TTS_PROVIDERS.WEB_SPEECH ||
+        (currentSettings.ttsProvider === TTS_PROVIDERS.AUTO_BEST_FREE && hasLocalNaturalViVoice)
+      ) {
+        playWithWebSpeechFallback(
+          currentSettings.ttsProvider === TTS_PROVIDERS.AUTO_BEST_FREE
+            ? 'Tự động chọn giọng Neural tự nhiên: '
+            : ''
+        );
         return;
       }
 

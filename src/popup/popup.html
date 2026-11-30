@@ -164,12 +164,23 @@
             <span class="control-label">Nguồn giọng đọc Tiếng Việt</span>
           </div>
           <div class="tts-provider-list" id="ttsProviderGroup" role="radiogroup" aria-label="Chọn nguồn giọng đọc tiếng Việt">
-            <button type="button" class="tts-card is-active" data-tts-provider="GOOGLE_TTS" role="radio" aria-checked="true">
+            <button type="button" class="tts-card is-active" data-tts-provider="AUTO_BEST_FREE" role="radio" aria-checked="true">
+              <span class="style-radio-dot"></span>
+              <div class="tts-card-text">
+                <div class="tts-card-top">
+                  <span class="tts-card-title">Tự động Chọn Giọng Hay Nhất</span>
+                  <span class="provider-tag tag-free">Khuyên dùng • Miễn phí</span>
+                </div>
+                <span class="tts-card-desc">Tự ưu tiên giọng Neural tự nhiên (Edge/Win), nếu không có sẽ dùng Google Giọng Việt + chuẩn hóa phát âm CNTT</span>
+              </div>
+            </button>
+
+            <button type="button" class="tts-card" data-tts-provider="GOOGLE_TTS" role="radio" aria-checked="false">
               <span class="style-radio-dot"></span>
               <div class="tts-card-text">
                 <div class="tts-card-top">
                   <span class="tts-card-title">Google Giọng Việt</span>
-                  <span class="provider-tag tag-free">Miễn phí • Chuẩn &amp; Ổn định nhất</span>
+                  <span class="provider-tag tag-free">Miễn phí • Ổn định</span>
                 </div>
                 <span class="tts-card-desc">Hoạt động ngay trên mọi máy tính không cần cài thêm gói giọng</span>
               </div>

@@ -38,6 +38,10 @@ import {
   RateLimiterError,
   isAbortError
 } from './rate-limiter.js';
+import {
+  prepareSourceTextForFreeTranslation,
+  polishVietnameseItSubtitle
+} from './it-linguistics.js';
 
 const REQUEST_TIMEOUT_MS = 18000;
 
@@ -250,6 +254,9 @@ export function postProcessVietnameseSubtitle(rawText, style = TRANSLATION_STYLE
       .replace(/\bống dẫn\s*(CI\/CD)?\b/gi, 'pipeline $1');
   }
 
+  // Apply ICTU IT & Academic post-polishing
+  text = polishVietnameseItSubtitle(text, style);
+
   // Capitalize first letter if original starts with lowercase after replacement
   if (text.length > 1 && /^[a-zàáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/.test(text)) {
     text = text.charAt(0).toUpperCase() + text.slice(1);
@@ -443,18 +450,18 @@ export async function translateWithFreeGtx(items, sourceLang = 'auto', style = T
     return [];
   }
 
-  // Normalize single-line texts and mask technical terms if in TECHNICAL mode
+  // Normalize single-line texts and run ICTU IT Linguistics pre-processor (idioms + glossary masking)
   const prepared = items.map((item, idx) => {
     const cleanOrig = String(item.originalText || '')
       .replace(/\r?\n+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    const { maskedText, restoreFn } = maskTechnicalTerms(cleanOrig, style);
+    const { preparedText, restoreFn } = prepareSourceTextForFreeTranslation(cleanOrig, style);
     return {
       item,
       idx,
       cleanOrig,
-      maskedText,
+      maskedText: preparedText,
       restoreFn
     };
   });

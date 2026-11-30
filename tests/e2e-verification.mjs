@@ -53,6 +53,11 @@ import {
 } from '../src/background/tts-service.js';
 
 import {
+  prepareSourceTextForFreeTranslation,
+  polishVietnameseItSubtitle
+} from '../src/background/it-linguistics.js';
+
+import {
   handleRuntimeMessage
 } from '../src/background/service-worker.js';
 
@@ -82,6 +87,7 @@ async function runTests() {
     'src/content/index.js',
     'src/background/service-worker.js',
     'src/background/translation-engine.js',
+    'src/background/it-linguistics.js',
     'src/background/tts-service.js',
     'src/background/cache-manager.js',
     'src/background/rate-limiter.js',
@@ -195,7 +201,34 @@ async function runTests() {
   voEngine.stopAll();
   assert.equal(mockVideo.volume, 0.9, 'Khi dừng hoặc tắt thuyết minh, âm lượng gốc của video phải khôi phục đúng 90% ban đầu');
   voEngine.detachVideo();
-  console.log('✓ [4/7] Subagent A (VoiceoverEngine Dynamic Time-Fitting & Smart Audio Ducking) PASS.');
+
+  // Kiểm tra v1.2: IT Pronunciation Normalizer & IT Linguistics Idioms
+  const { normalizeVietnameseTechSpeech, hasNaturalVietnameseWebVoice } = globalThis.VinaSubContent;
+  const spokenText = normalizeVietnameseTechSpeech('Học C++, CI/CD, API và Python trên GitHub đạt 100% hiệu quả.');
+  assert.ok(spokenText.includes('xi cộng cộng'), 'C++ phải được phiên âm mượt cho TTS');
+  assert.ok(spokenText.includes('xi ai xi đi'), 'CI/CD phải được phiên âm mượt cho TTS');
+  assert.ok(spokenText.includes('ây pi ai'), 'API phải được phiên âm mượt cho TTS');
+  assert.ok(spokenText.includes('pai thần'), 'Python phải được phiên âm mượt cho TTS');
+  assert.ok(spokenText.includes('100 phần trăm'), '100% phải được đọc thành 100 phần trăm');
+  assert.equal(
+    hasNaturalVietnameseWebVoice([{ lang: 'vi-VN', name: 'Microsoft HoaiMy Online (Natural)' }]),
+    true,
+    'Phải nhận diện được giọng Microsoft HoaiMy Online (Natural)'
+  );
+
+  const itPrep = prepareSourceTextForFreeTranslation(
+    'This framework handles edge cases and avoids boilerplate code out of the box with Docker.',
+    TRANSLATION_STYLES.TECHNICAL
+  );
+  const restoredMock = itPrep.restoreFn(itPrep.preparedText);
+  assert.ok(restoredMock.includes('trường hợp biên'), 'Phải giải nghĩa chuẩn edge cases');
+  assert.ok(restoredMock.includes('mã khung lặp lại'), 'Phải giải nghĩa chuẩn boilerplate code');
+  assert.ok(restoredMock.includes('Docker'), 'Phải bảo vệ nguyên thuật ngữ Docker');
+  assert.ok(
+    polishVietnameseItSubtitle('Cơ chế dưới mui xe và khóa chết', TRANSLATION_STYLES.TECHNICAL).includes('bên trong cơ chế hoạt động'),
+    'Phải hậu xử lý cụm dịch máy ngô nghê'
+  );
+  console.log('✓ [4/7] Subagent A/B (VoiceoverEngine v1.2, Tech TTS Normalizer, IT Linguistics & Audio Ducking) PASS.');
 
   // 5. Kiểm tra Subagent B: TTS Service (Text Chunking & MP3 Buffer Concat) + 2-Tier Cache Manager
   const longSentenceForTts = 'Đây là câu thuyết minh tiếng Việt đầu tiên rất tự nhiên, và tiếp theo là mệnh đề thứ hai giải thích sâu hơn về cách hoạt động của hệ thống lồng tiếng tự động trên trình phát YouTube mà không làm gián đoạn trải nghiệm nghe nhìn của người xem.';

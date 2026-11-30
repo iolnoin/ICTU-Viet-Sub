@@ -221,6 +221,114 @@
     return bestVoice;
   }
 
+  /**
+   * Kiểm tra xem trình duyệt hiện tại có giọng Neural Natural tiếng Việt miễn phí
+   * (như Microsoft HoaiMy Online (Natural) / Microsoft NamMinh Online (Natural) trên Edge/Windows) hay không.
+   * @param {Array<Object>} [voicesOverride]
+   * @returns {boolean}
+   */
+  function hasNaturalVietnameseWebVoice(voicesOverride) {
+    let voices = voicesOverride;
+    if (!Array.isArray(voices)) {
+      if (
+        typeof window === 'undefined' ||
+        !window.speechSynthesis ||
+        typeof window.speechSynthesis.getVoices !== 'function'
+      ) {
+        return false;
+      }
+      voices = window.speechSynthesis.getVoices() || [];
+    }
+    return voices.some(
+      (v) =>
+        v &&
+        ((typeof v.lang === 'string' && v.lang.toLowerCase().startsWith('vi')) ||
+          (typeof v.name === 'string' && /vietnam|tiếng việt|hoaimy|namminh/i.test(v.name))) &&
+        typeof v.name === 'string' &&
+        /natural|online|hoaimy|namminh/i.test(v.name)
+    );
+  }
+
+  /**
+   * Chuẩn hóa phát âm thuật ngữ CNTT & ký hiệu kỹ thuật riêng cho đầu vào TTS tiếng Việt
+   * (KHÔNG làm thay đổi chữ hiển thị trên hộp phụ đề).
+   * Giúp Google TTS / Web Speech đọc mượt các từ như C++, C#, CI/CD, API, UI/UX, GitHub, Python...
+   *
+   * @param {string} textVi
+   * @returns {string}
+   */
+  function normalizeVietnameseTechSpeech(textVi) {
+    let s = String(textVi || '').trim();
+    if (!s) {
+      return '';
+    }
+
+    // Loại bỏ thẻ âm thanh/chú thích trong ngoặc vuông không cần đọc
+    s = s.replace(/\[[^\]]{1,30}\]/g, ' ');
+
+    // Bảng phiên âm chuẩn CNTT Việt Nam (sắp xếp cụm dài trước)
+    const techSpeechReplacements = [
+      [/(?<![A-Za-z0-9_])C\+\+(?![A-Za-z0-9_])/gi, 'xi cộng cộng'],
+      [/(?<![A-Za-z0-9_])C#(?![A-Za-z0-9_])/gi, 'xi thăng'],
+      [/(?<![A-Za-z0-9_])CI\/CD(?![A-Za-z0-9_])/gi, 'xi ai xi đi'],
+      [/(?<![A-Za-z0-9_])UI\/UX(?![A-Za-z0-9_])/gi, 'iu ai iu ích'],
+      [/(?<![A-Za-z0-9_])UX\/UI(?![A-Za-z0-9_])/gi, 'iu ích iu ai'],
+      [/(?<![A-Za-z0-9_])Node\.js(?![A-Za-z0-9_])/gi, 'nốt dây ét'],
+      [/(?<![A-Za-z0-9_])Next\.js(?![A-Za-z0-9_])/gi, 'nếch dây ét'],
+      [/(?<![A-Za-z0-9_])Vue\.js(?![A-Za-z0-9_])/gi, 'viu dây ét'],
+      [/(?<![A-Za-z0-9_])REST\s+API(?![A-Za-z0-9_])/gi, 'rét ây pi ai'],
+      [/(?<![A-Za-z0-9_])API\s+Gateway(?![A-Za-z0-9_])/gi, 'ây pi ai ghết uây'],
+      [/(?<![A-Za-z0-9_])GraphQL(?![A-Za-z0-9_])/gi, 'gờ ráp qui eo'],
+      [/(?<![A-Za-z0-9_])NoSQL(?![A-Za-z0-9_])/gi, 'nô ét qui eo'],
+      [/(?<![A-Za-z0-9_])MySQL(?![A-Za-z0-9_])/gi, 'mai ét qui eo'],
+      [/(?<![A-Za-z0-9_])PostgreSQL(?![A-Za-z0-9_])/gi, 'pốt gờ rét ét qui eo'],
+      [/(?<![A-Za-z0-9_])SQL(?![A-Za-z0-9_])/gi, 'ét qui eo'],
+      [/(?<![A-Za-z0-9_])HTTPS(?![A-Za-z0-9_])/gi, 'hát tê tê pê ét'],
+      [/(?<![A-Za-z0-9_])HTTP(?![A-Za-z0-9_])/gi, 'hát tê tê pê'],
+      [/(?<![A-Za-z0-9_])HTML(?![A-Za-z0-9_])/gi, 'hát tê mờ lờ'],
+      [/(?<![A-Za-z0-9_])CSS(?![A-Za-z0-9_])/gi, 'xi ét ét'],
+      [/(?<![A-Za-z0-9_])JSON(?![A-Za-z0-9_])/gi, 'dây sần'],
+      [/(?<![A-Za-z0-9_])YAML(?![A-Za-z0-9_])/gi, 'da mồ'],
+      [/(?<![A-Za-z0-9_])API(?![A-Za-z0-9_])/gi, 'ây pi ai'],
+      [/(?<![A-Za-z0-9_])URL(?![A-Za-z0-9_])/gi, 'iu a eo'],
+      [/(?<![A-Za-z0-9_])LLM(?![A-Za-z0-9_])/gi, 'eo eo em'],
+      [/(?<![A-Za-z0-9_])RAG(?![A-Za-z0-9_])/gi, 'rác'],
+      [/(?<![A-Za-z0-9_])JWT(?![A-Za-z0-9_])/gi, 'dây đắp liu ti'],
+      [/(?<![A-Za-z0-9_])OAuth(?![A-Za-z0-9_])/gi, 'ô oát'],
+      [/(?<![A-Za-z0-9_])SDK(?![A-Za-z0-9_])/gi, 'ét đê ca'],
+      [/(?<![A-Za-z0-9_])CLI(?![A-Za-z0-9_])/gi, 'xi eo ai'],
+      [/(?<![A-Za-z0-9_])IDE(?![A-Za-z0-9_])/gi, 'ai đê e'],
+      [/(?<![A-Za-z0-9_])DOM(?![A-Za-z0-9_])/gi, 'đom'],
+      [/(?<![A-Za-z0-9_])GitHub(?![A-Za-z0-9_])/gi, 'gít hắp'],
+      [/(?<![A-Za-z0-9_])GitLab(?![A-Za-z0-9_])/gi, 'gít láp'],
+      [/(?<![A-Za-z0-9_])Python(?![A-Za-z0-9_])/gi, 'pai thần'],
+      [/(?<![A-Za-z0-9_])TypeScript(?![A-Za-z0-9_])/gi, 'tai cờ ríp'],
+      [/(?<![A-Za-z0-9_])JavaScript(?![A-Za-z0-9_])/gi, 'gia va cờ ríp'],
+      [/(?<![A-Za-z0-9_])Docker(?![A-Za-z0-9_])/gi, 'đóc cơ'],
+      [/(?<![A-Za-z0-9_])Kubernetes(?![A-Za-z0-9_])/gi, 'cu bơ nét tít'],
+      [/(?<![A-Za-z0-9_])React(?![A-Za-z0-9_])/gi, 'ri ắc'],
+      [/(?<![A-Za-z0-9_])DevOps(?![A-Za-z0-9_])/gi, 'đép óp'],
+      [/(?<![A-Za-z0-9_])PyTorch(?![A-Za-z0-9_])/gi, 'pai tót'],
+      [/(?<![A-Za-z0-9_])TensorFlow(?![A-Za-z0-9_])/gi, 'ten xơ phờ lâu'],
+      [/(?<![A-Za-z0-9_])AI(?![A-Za-z0-9_])/g, 'ây ai'],
+      [/(?<![A-Za-z0-9_])Wi-Fi(?![A-Za-z0-9_])/gi, 'oai phai'],
+      [/(\d+)\s*%/g, '$1 phần trăm']
+    ];
+
+    for (let i = 0; i < techSpeechReplacements.length; i++) {
+      s = s.replace(techSpeechReplacements[i][0], techSpeechReplacements[i][1]);
+    }
+
+    // Dọn dẹp dấu ngoặc đơn/kép thừa để giọng đọc trôi chảy tự nhiên
+    s = s
+      .replace(/[()]/g, ', ')
+      .replace(/\s*,\s*,\s*/g, ', ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    return s;
+  }
+
   class VoiceoverEngine {
     /**
      * @param {Object} [options]
@@ -235,8 +343,10 @@
       this._lastSpokenSegmentId = '';
       this._activePlaybackToken = 0;
 
-      // Quản lý HTMLAudioElement hiện tại
+      // Quản lý HTMLAudioElement hiện tại & Smart Tail-Finish (<= 700ms)
       this._currentAudio = null;
+      this._pendingTailRequest = null;
+      this._tailFinishTimer = null;
 
       // Bộ nhớ đệm Prefetch Audio Data URL: cacheKey -> Promise<string|null> | string
       this._audioCache = new Map();
@@ -550,15 +660,20 @@
         return this._pendingPrefetches.get(cacheKey);
       }
 
+      const speechText =
+        this.settings.normalizeTechPronunciation !== false
+          ? normalizeVietnameseTechSpeech(textVi)
+          : textVi;
+
       const requestPromise = (async () => {
         try {
           const response = await sendRuntimeMessage(
             MESSAGE_TYPES.SYNTHESIZE_SPEECH_REQUEST,
             {
-              text: textVi,
+              text: speechText || textVi,
               segmentId: segment.segmentId,
               sessionId: sessionId || '',
-              ttsProvider: this.settings.ttsProvider || TTS_PROVIDERS.GOOGLE_TTS,
+              ttsProvider: this.settings.ttsProvider || TTS_PROVIDERS.AUTO_BEST_FREE,
               voiceGender: this.settings.voiceGender || VOICE_GENDERS.FEMALE,
               voiceSpeed: this.settings.voiceSpeed || 1.05
             }
@@ -659,11 +774,104 @@
         return false;
       }
 
+      // Smart Tail-Finish (<= 700ms): Nếu câu trước chỉ còn <= 700ms là đọc hết chữ cuối,
+      // cho phép đọc nốt trọn chữ cuối rồi mới phát ngay câu mới (kèm tăng nhẹ tốc độ bắt kịp nhịp video)
+      if (
+        this.settings.smartTailFinish !== false &&
+        this._currentAudio &&
+        !this._currentAudio.paused &&
+        !this._currentAudio.ended &&
+        Number.isFinite(this._currentAudio.duration) &&
+        this._currentAudio.duration > 0
+      ) {
+        const currentRate = this._currentAudio.playbackRate || 1.0;
+        const audioRemainingMs =
+          ((this._currentAudio.duration - this._currentAudio.currentTime) / currentRate) * 1000;
+
+        if (audioRemainingMs > 40 && audioRemainingMs <= 700) {
+          this._clearPendingTail();
+          this._pendingTailRequest = { segment, sessionId, catchUpBoost: 0.12 };
+          const activeAudio = this._currentAudio;
+
+          const flushTail = () => {
+            const pending = this._pendingTailRequest;
+            this._clearPendingTail();
+            if (pending && pending.segment) {
+              this._executeSpeakSegmentNow(
+                pending.segment,
+                pending.sessionId,
+                pending.catchUpBoost
+              );
+            }
+          };
+
+          activeAudio.addEventListener('ended', flushTail, { once: true });
+          this._tailFinishTimer = setTimeout(
+            flushTail,
+            Math.min(750, Math.ceil(audioRemainingMs) + 45)
+          );
+          return true;
+        }
+      }
+
+      this._clearPendingTail();
+      return this._executeSpeakSegmentNow(segment, sessionId, 0);
+    }
+
+    /**
+     * Hủy hàng đợi Smart Tail-Finish đang chờ.
+     */
+    _clearPendingTail() {
+      this._pendingTailRequest = null;
+      if (this._tailFinishTimer) {
+        clearTimeout(this._tailFinishTimer);
+        this._tailFinishTimer = null;
+      }
+    }
+
+    /**
+     * Thực thi phát âm thanh thuyết minh ngay lập tức cho một segment.
+     * @param {Object} segment
+     * @param {string} [sessionId]
+     * @param {number} [catchUpBoost=0] - Cộng thêm tốc độ nhẹ sau Smart Tail-Finish để bắt kịp nhịp video
+     * @returns {Promise<boolean>}
+     */
+    async _executeSpeakSegmentNow(segment, sessionId, catchUpBoost) {
+      if (
+        !this.settings.enabled ||
+        !this.settings.voiceoverEnabled ||
+        !segment ||
+        !segment.segmentId
+      ) {
+        return false;
+      }
+
+      const textVi =
+        typeof segment.translatedText === 'string'
+          ? segment.translatedText.trim()
+          : '';
+      if (!textVi) {
+        return false;
+      }
+
+      if (this.videoEl && (this.videoEl.paused || this.videoEl.ended)) {
+        return false;
+      }
+
+      if (this._lastSpokenSegmentId === segment.segmentId) {
+        return false;
+      }
+
       this._lastSpokenSegmentId = segment.segmentId;
       const playbackToken = ++this._activePlaybackToken;
 
       // Ngắt câu cũ đang đọc dở (nếu có) nhưng giữ nguyên trạng thái ducking mượt mà
       this._stopCurrentPlaybackOnly();
+
+      const speechText =
+        this.settings.normalizeTechPronunciation !== false
+          ? normalizeVietnameseTechSpeech(textVi)
+          : textVi;
 
       const videoRate =
         this.videoEl &&
@@ -685,20 +893,26 @@
         }
       }
 
-      const dynamicRate = computeDynamicSpeechRate(
-        textVi,
+      const baseRate = computeDynamicSpeechRate(
+        speechText || textVi,
         remainingDurationMs,
         this.settings.voiceSpeed,
         videoRate,
         this.settings.autoFitVoiceSpeed
       );
+      const dynamicRate = Math.min(1.6, Math.round((baseRate + (catchUpBoost || 0)) * 100) / 100);
 
-      // Chế độ WEB_SPEECH trực tiếp
-      if (this.settings.ttsProvider === TTS_PROVIDERS.WEB_SPEECH) {
-        return this._playWithWebSpeech(textVi, dynamicRate, playbackToken);
+      // Chế độ WEB_SPEECH trực tiếp HOẶC AUTO_BEST_FREE khi máy có sẵn giọng Neural Natural (Microsoft HoaiMy / NamMinh)
+      const shouldUseLocalNeuralWebSpeech =
+        this.settings.ttsProvider === TTS_PROVIDERS.WEB_SPEECH ||
+        (this.settings.ttsProvider === TTS_PROVIDERS.AUTO_BEST_FREE &&
+          hasNaturalVietnameseWebVoice());
+
+      if (shouldUseLocalNeuralWebSpeech) {
+        return this._playWithWebSpeech(speechText || textVi, dynamicRate, playbackToken);
       }
 
-      // Chế độ GOOGLE_TTS hoặc OPENAI_TTS (qua Background Synthesis + HTMLAudioElement)
+      // Chế độ GOOGLE_TTS / AUTO_BEST_FREE (Chrome) / OPENAI_TTS (qua Background Synthesis + HTMLAudioElement)
       const audioDataUrl = await this._fetchOrGetCachedAudioDataUrl(
         segment,
         sessionId
@@ -727,7 +941,7 @@
 
       // Fallback tức thì sang Web Speech API nếu Background TTS lỗi hoặc bị chặn autoplay
       if (playbackToken === this._activePlaybackToken) {
-        return this._playWithWebSpeech(textVi, dynamicRate, playbackToken);
+        return this._playWithWebSpeech(speechText || textVi, dynamicRate, playbackToken);
       }
 
       return false;
@@ -895,6 +1109,7 @@
      * Gọi khi người dùng tua video (`seeking`), tắt lồng tiếng hoặc chuyển sang video khác.
      */
     stopAll() {
+      this._clearPendingTail();
       this._activePlaybackToken++;
       this._lastSpokenSegmentId = '';
       this.isSpeaking = false;
@@ -923,6 +1138,8 @@
     estimateVietnameseSpeechDurationMs;
   VoiceoverEngine.computeDynamicSpeechRate = computeDynamicSpeechRate;
   VoiceoverEngine.selectBestVietnameseWebVoice = selectBestVietnameseWebVoice;
+  VoiceoverEngine.hasNaturalVietnameseWebVoice = hasNaturalVietnameseWebVoice;
+  VoiceoverEngine.normalizeVietnameseTechSpeech = normalizeVietnameseTechSpeech;
 
   root.VinaSubContent = root.VinaSubContent || {};
   root.VinaSubContent.VoiceoverEngine = VoiceoverEngine;
@@ -931,13 +1148,19 @@
   root.VinaSubContent.computeDynamicSpeechRate = computeDynamicSpeechRate;
   root.VinaSubContent.selectBestVietnameseWebVoice =
     selectBestVietnameseWebVoice;
+  root.VinaSubContent.hasNaturalVietnameseWebVoice =
+    hasNaturalVietnameseWebVoice;
+  root.VinaSubContent.normalizeVietnameseTechSpeech =
+    normalizeVietnameseTechSpeech;
 
   if (typeof module !== 'undefined' && module && module.exports) {
     module.exports = {
       VoiceoverEngine,
       estimateVietnameseSpeechDurationMs,
       computeDynamicSpeechRate,
-      selectBestVietnameseWebVoice
+      selectBestVietnameseWebVoice,
+      hasNaturalVietnameseWebVoice,
+      normalizeVietnameseTechSpeech
     };
   }
 })(typeof globalThis !== 'undefined' ? globalThis : typeof self !== 'undefined' ? self : this);
