@@ -106,7 +106,7 @@ async function runTests() {
   console.log('✓ [1/7] Manifest V3 & Toàn bộ 21 file kiến trúc (Phụ đề + Lồng tiếng) tồn tại hợp lệ.');
 
   // 2. Kiểm tra Bảo mật tĩnh: Content Script không chứa top-level import/export & Toàn bộ dự án không dùng innerHTML/eval
-  const contentJsFiles = manifest.content_scripts[0].js;
+  const contentJsFiles = manifest.content_scripts.flatMap((cs) => cs.js || []);
   assert.ok(contentJsFiles.includes('src/content/voiceover-engine.js'), 'manifest.json phải nạp voiceover-engine.js');
   for (const relPath of contentJsFiles) {
     const code = fs.readFileSync(path.join(ROOT_DIR, relPath), 'utf8');

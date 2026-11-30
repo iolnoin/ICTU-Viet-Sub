@@ -637,6 +637,41 @@ export async function handleRuntimeMessage(message, sender) {
         });
       }
 
+      case MESSAGE_TYPES.FETCH_CAPTION_URL: {
+        const targetUrl = payload && typeof payload.url === 'string' ? payload.url.trim() : '';
+        if (!targetUrl) {
+          return createErrorResponse(ERROR_CODES.INVALID_MESSAGE_PAYLOAD, 'Thiếu URL phụ đề.');
+        }
+        try {
+          const parsedUrl = new URL(targetUrl);
+          const host = parsedUrl.hostname.toLowerCase();
+          const isAllowedUdemyHost =
+            host === 'udemy.com' ||
+            host.endsWith('.udemy.com') ||
+            host.endsWith('.udemycdn.com') ||
+            host.endsWith('.udemybusiness.com');
+          const isCleanVtt =
+            /\.vtt$/i.test(parsedUrl.pathname) &&
+            !/thumb|sprite|storyboard|trickplay/i.test(parsedUrl.href);
+
+          if (!isAllowedUdemyHost || !isCleanVtt) {
+            return createErrorResponse(ERROR_CODES.INVALID_MESSAGE_PAYLOAD, 'URL phụ đề không thuộc danh sách cho phép.');
+          }
+
+          const resp = await fetch(parsedUrl.toString(), { method: 'GET', credentials: 'omit' });
+          if (!resp.ok) {
+            return createErrorResponse(ERROR_CODES.CAPTION_FETCH_FAILED, `HTTP ${resp.status}`);
+          }
+          const rawText = await resp.text();
+          return createSuccessResponse({ rawText });
+        } catch (err) {
+          return createErrorResponse(
+            ERROR_CODES.CAPTION_FETCH_FAILED,
+            err && err.message ? err.message : 'Không thể tải tệp VTT từ Background.'
+          );
+        }
+      }
+
       case MESSAGE_TYPES.TOGGLE_VOICEOVER: {
         const currentSettings = await getSettings();
         const nextEnabled =

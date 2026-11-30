@@ -390,6 +390,7 @@
     // Tổng hợp giọng nói Lồng tiếng Việt (Content Script / Popup -> Background)
     SYNTHESIZE_SPEECH_REQUEST: 'VINASUB_SYNTHESIZE_SPEECH_REQUEST',
     TEST_VOICEOVER_SAMPLE: 'VINASUB_TEST_VOICEOVER_SAMPLE',
+    FETCH_CAPTION_URL: 'VINASUB_FETCH_CAPTION_URL',
 
     // Quản lý bộ nhớ đệm (Popup <-> Background)
     GET_CACHE_STATS: 'VINASUB_GET_CACHE_STATS',

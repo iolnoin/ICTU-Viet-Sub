@@ -627,7 +627,7 @@
                   : '';
 
           if (
-            isTimedtextUrl(urlStr) &&
+            (isTimedtextUrl(urlStr) || (urlStr.includes('/api-2.0/') && urlStr.includes('/lectures/'))) &&
             response &&
             response.ok &&
             typeof response.clone === 'function'
@@ -636,6 +636,10 @@
             cloned
               .text()
               .then((rawText) => {
+                if (urlStr.includes('/api-2.0/') && urlStr.includes('/lectures/')) {
+                  captureUdemyLectureApiJson(urlStr, rawText);
+                  return;
+                }
                 if (rawText && rawText.trim().length > 0 && !isThumbnailSpriteVtt(rawText)) {
                   const meta = parseTimedtextUrlMeta(urlStr);
                   postToIsolated(BRIDGE_EVENTS.TIMEDTEXT_INTERCEPTED, {
@@ -719,6 +723,36 @@
     }
   }
 
+  /** Bộ nhớ tạm lưu danh sách `asset.captions` của Udemy vừa intercept được ở `document_start` theo `lectureId` */
+  const udemyCaptionsByLectureId = new Map();
+
+  function captureUdemyLectureApiJson(urlStr, rawText) {
+    if (
+      typeof urlStr !== 'string' ||
+      !urlStr.includes('/api-2.0/') ||
+      typeof rawText !== 'string' ||
+      !rawText.includes('captions')
+    ) {
+      return;
+    }
+    try {
+      const json = JSON.parse(rawText);
+      const tracks = normalizeUdemyCaptionsFromJson(json);
+      if (tracks.length === 0) {
+        return;
+      }
+      const lecMatch = urlStr.match(/\/lectures\/(\d+)/i);
+      const lecId = (lecMatch && lecMatch[1]) || (json && json.id ? String(json.id) : '');
+      const title = json && typeof json.title === 'string' ? json.title.trim() : '';
+      if (lecId) {
+        udemyCaptionsByLectureId.set(lecId, { tracks, title, updatedAt: Date.now() });
+      }
+      udemyCaptionsByLectureId.set('__latest__', { tracks, title, updatedAt: Date.now() });
+    } catch (_e) {
+      // Không phải JSON hợp lệ
+    }
+  }
+
   /**
    * Chuẩn hóa danh sách captions từ JSON API của Udemy (`asset.captions`).
    * @param {any} jsonData
@@ -786,6 +820,18 @@
       captionTracks: [],
       source: 'udemy_api_discovery'
     };
+
+    if (lectureId && udemyCaptionsByLectureId.has(lectureId)) {
+      const cached = udemyCaptionsByLectureId.get(lectureId);
+      if (cached && Array.isArray(cached.tracks) && cached.tracks.length > 0) {
+        if (cached.title) {
+          result.title = cached.title;
+        }
+        result.captionTracks = cached.tracks;
+        result.source = 'udemy_document_start_intercept';
+        return result;
+      }
+    }
 
     try {
       const perfEntries =
