@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "IctuSubEdu - Phụ đề & Lồng Tiếng Việt YouTube & Udemy",
   "short_name": "IctuSubEdu",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "IctuSubEdu - Tiện ích học tập miễn phí chuẩn CNTT giúp gộp câu thông minh, dịch phụ đề song ngữ và lồng tiếng Việt tự động trên YouTube & Udemy.",
   "icons": {
     "16": "assets/icons/icon16.png",

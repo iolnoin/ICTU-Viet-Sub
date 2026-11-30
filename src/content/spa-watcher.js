@@ -177,11 +177,11 @@
             }
             this._mutationThrottleTimer = setTimeout(() => {
               this._mutationThrottleTimer = null;
-              if (
-                typeof window !== 'undefined' &&
-                window.location.href !== this.lastCheckedHref
-              ) {
-                this.checkCurrentUrl();
+              if (typeof window !== 'undefined') {
+                const isUdemyPage = detectPlatformFromUrl(window.location.href) === 'UDEMY';
+                if (isUdemyPage || window.location.href !== this.lastCheckedHref) {
+                  this.checkCurrentUrl();
+                }
               }
             }, 200);
           });

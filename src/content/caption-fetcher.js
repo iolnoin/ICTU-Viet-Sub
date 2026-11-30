@@ -568,6 +568,10 @@
       const durationMs = endMs - startMs;
 
       const rawTextLines = lines.slice(timingIdx + 1).join(' ');
+      // Chặn tuyệt đối các cue ảnh thumbnail sprite (VD: "thumb-sprites.jpg#xywh=320,0,160,90")
+      if (/#xywh=/i.test(rawTextLines) || /\.(jpg|jpeg|png|webp|gif)(\?|#|$)/i.test(rawTextLines)) {
+        continue;
+      }
       const stripped = rawTextLines.replace(/<[^>]+>/g, '');
       const cleanedText = cleanCaptionText(stripped);
       if (!cleanedText) {
@@ -920,8 +924,18 @@
             document.querySelector('video');
 
           if (videoEl) {
-            // 2a. Thử tải từ <track src="...vtt"> (ưu tiên tiếng Anh chuẩn -> Auto -> track đầu tiên)
-            const trackEls = Array.from(videoEl.querySelectorAll('track[src]'));
+            // 2a. Thử tải từ <track src="...vtt"> (CHỈ lấy kind="captions" hoặc "subtitles", LOẠI BỎ metadata/thumb-sprites)
+            const trackEls = Array.from(videoEl.querySelectorAll('track[src]')).filter((el) => {
+              const kind = String(el.kind || '').toLowerCase();
+              const src = String(el.src || '');
+              if (kind !== 'captions' && kind !== 'subtitles') {
+                return false;
+              }
+              if (/thumb|sprite|storyboard|trickplay/i.test(src)) {
+                return false;
+              }
+              return true;
+            });
             if (trackEls.length > 0) {
               const sortedTrackEls = trackEls.sort((a, b) => {
                 const aLang = String(a.srclang || a.label || '').toLowerCase();
@@ -969,10 +983,13 @@
               }
             }
 
-            // 2b. Đọc trực tiếp từ video.textTracks (kích hoạt mode = 'hidden' để trình duyệt nạp cues)
+            // 2b. Đọc trực tiếp từ video.textTracks (CHỈ lấy kind="captions" hoặc "subtitles", LOẠI BỎ metadata/thumbnails)
             if (videoEl.textTracks && videoEl.textTracks.length > 0) {
               const ttList = Array.from(videoEl.textTracks).filter(
-                (t) => t && (t.kind === 'captions' || t.kind === 'subtitles' || !t.kind)
+                (t) =>
+                  t &&
+                  (t.kind === 'captions' || t.kind === 'subtitles') &&
+                  !/thumb|sprite|storyboard/i.test(String(t.label || ''))
               );
               const preferredTt =
                 ttList.find((t) => String(t.language || '').toLowerCase().startsWith('en') && !/auto/i.test(t.label || '')) ||
@@ -984,12 +1001,20 @@
                   try {
                     preferredTt.mode = 'hidden';
                   } catch (_e) {}
+                  // Chờ trình duyệt tải cues bất đồng bộ sau khi chuyển mode sang 'hidden'
+                  if (!preferredTt.cues || preferredTt.cues.length === 0) {
+                    await new Promise((r) => setTimeout(r, 250));
+                  }
                 }
                 if (preferredTt.cues && preferredTt.cues.length > 0) {
                   const extractedCues = [];
                   for (let c = 0; c < preferredTt.cues.length; c++) {
                     const cue = preferredTt.cues[c];
-                    const txt = cleanCaptionText(String(cue.text || '').replace(/<[^>]+>/g, ''));
+                    const rawCueTxt = String(cue.text || '');
+                    if (/#xywh=/i.test(rawCueTxt) || /\.(jpg|jpeg|png|webp|gif)(\?|#|$)/i.test(rawCueTxt)) {
+                      continue;
+                    }
+                    const txt = cleanCaptionText(rawCueTxt.replace(/<[^>]+>/g, ''));
                     if (!txt) continue;
                     const startMs = Math.max(0, Math.round((cue.startTime || 0) * 1000));
                     const endMs = Math.max(startMs + 100, Math.round((cue.endTime || 0) * 1000));

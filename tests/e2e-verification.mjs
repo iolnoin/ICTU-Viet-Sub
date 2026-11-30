@@ -169,6 +169,17 @@ where we build a REST API from scratch.
   assert.equal(vttCues[2].startMs, 7000, 'Phải parse đúng định dạng MM:SS.mmm trong VTT');
   assert.equal(vttCues[2].text, "Let's dive deep into the code!");
 
+  // Regression test v1.3.1: Chặn tuyệt đối thumb-sprites.vtt của Udemy (#xywh=)
+  const spriteVtt = `WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+thumb-sprites.jpg#xywh=320,0,160,90
+
+00:00:05.000 --> 00:00:10.000
+thumb-sprites.jpg#xywh=480,0,160,90`;
+  const spriteCues = parseTimedtextPayload(spriteVtt, false);
+  assert.equal(spriteCues.length, 0, 'Phải lọc bỏ 100% file VTT ảnh thumbnail sprite (#xywh=)');
+
   const sampleJson3 = JSON.stringify({
     events: [
       { tStartMs: 1000, dDurationMs: 3000, segs: [{ utf8: 'Hello everyone,' }] },

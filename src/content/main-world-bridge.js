@@ -165,6 +165,10 @@
         if (lectureMatch && lectureMatch[1]) {
           return 'udemy_' + lectureMatch[1];
         }
+        const previewMatch = url.pathname.match(/^\/course\/([^/]+)\/?$/i);
+        if (previewMatch && previewMatch[1]) {
+          return 'udemy_preview_' + previewMatch[1].slice(0, 32);
+        }
         return '';
       }
       if (url.pathname === '/watch') {
@@ -512,10 +516,27 @@
     if (urlStr.includes('/api/timedtext') || urlStr.includes('timedtext?')) {
       return true;
     }
+    // Chặn tuyệt đối các file VTT ảnh xem trước thanh tua (thumb-sprites.vtt / storyboard / trickplay)
+    if (/thumb|sprite|storyboard|trickplay|preview-img/i.test(urlStr)) {
+      return false;
+    }
     if (/\.vtt(\?|$)/i.test(urlStr) && /udemy(cdn|business)?\.com/i.test(urlStr)) {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Kiểm tra nội dung văn bản có phải là file VTT ảnh thumbnail (`#xywh=`) hay không.
+   * @param {string} rawText
+   * @returns {boolean}
+   */
+  function isThumbnailSpriteVtt(rawText) {
+    if (typeof rawText !== 'string') {
+      return false;
+    }
+    const sample = rawText.slice(0, 800);
+    return /#xywh=/i.test(sample) || /thumb[-_]?sprite/i.test(sample);
   }
 
   /**
@@ -600,7 +621,7 @@
             cloned
               .text()
               .then((rawText) => {
-                if (rawText && rawText.trim().length > 0) {
+                if (rawText && rawText.trim().length > 0 && !isThumbnailSpriteVtt(rawText)) {
                   const meta = parseTimedtextUrlMeta(urlStr);
                   postToIsolated(BRIDGE_EVENTS.TIMEDTEXT_INTERCEPTED, {
                     url: urlStr,
@@ -656,7 +677,7 @@
                   } else if (this.responseType === 'json' && this.response) {
                     rawText = JSON.stringify(this.response);
                   }
-                  if (rawText && rawText.trim().length > 0) {
+                  if (rawText && rawText.trim().length > 0 && !isThumbnailSpriteVtt(rawText)) {
                     const meta = parseTimedtextUrlMeta(this.__vinasubUrl);
                     postToIsolated(BRIDGE_EVENTS.TIMEDTEXT_INTERCEPTED, {
                       url: this.__vinasubUrl,
