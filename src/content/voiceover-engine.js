@@ -138,9 +138,60 @@
 
     // Thời gian thực tế có sẵn trên video (tính theo tốc độ phát video hiện tại)
     const effectiveAvailableMs = durationMs / vidRate;
-    const requiredRate = estimatedAt1xMs / Math.max(500, effectiveAvailableMs * 0.96);
+    const requiredRate = estimatedAt1xMs / Math.max(450, effectiveAvailableMs * 0.96);
 
-    const finalRate = Math.max(targetBaseRate, Math.min(1.55, requiredRate));
+    const finalRate = Math.max(targetBaseRate, Math.min(1.85, requiredRate));
+    return Math.round(finalRate * 100) / 100;
+  }
+
+  /**
+   * Tính tốc độ phát CHÍNH XÁC ĐẾN TỪNG MILI-GIÂY dựa trên thời lượng MP3 thật (`audio.duration * 1000`)
+   * và khung thời gian thực tế còn lại trên video (`availableSlotMs`).
+   * Giúp câu thuyết minh vừa khít 100% khung giờ, không bị cắt ngang giữa chữ và không trễ nhịp!
+   *
+   * @param {number} actualAudioDurationMs - `audio.duration * 1000`
+   * @param {number} availableSlotMs - Thời lượng khả dụng trên video (tính tới lúc câu sau bắt đầu)
+   * @param {number} [baseVoiceSpeed=1.05]
+   * @param {number} [videoPlaybackRate=1.0]
+   * @param {boolean} [autoFit=true]
+   * @param {number} [catchUpBoost=0]
+   * @returns {number}
+   */
+  function computeExactAudioPlaybackRate(
+    actualAudioDurationMs,
+    availableSlotMs,
+    baseVoiceSpeed,
+    videoPlaybackRate,
+    autoFit,
+    catchUpBoost
+  ) {
+    const baseSpeed =
+      typeof baseVoiceSpeed === 'number' && !Number.isNaN(baseVoiceSpeed) && baseVoiceSpeed > 0
+        ? baseVoiceSpeed
+        : 1.05;
+    const vidRate =
+      typeof videoPlaybackRate === 'number' && !Number.isNaN(videoPlaybackRate) && videoPlaybackRate > 0
+        ? videoPlaybackRate
+        : 1.0;
+
+    const targetBaseRate = Math.min(1.85, Math.max(0.75, baseSpeed * vidRate + (catchUpBoost || 0)));
+
+    if (
+      autoFit === false ||
+      !Number.isFinite(actualAudioDurationMs) ||
+      actualAudioDurationMs <= 200 ||
+      !Number.isFinite(availableSlotMs) ||
+      availableSlotMs <= 350
+    ) {
+      return Math.round(targetBaseRate * 100) / 100;
+    }
+
+    // Trừ ~120ms khoảng im lặng đệm ở cuối file MP3 Google TTS
+    const effectiveAudioMs = Math.max(250, actualAudioDurationMs - 120);
+    const effectiveAvailableMs = availableSlotMs / vidRate;
+    const requiredRate = effectiveAudioMs / Math.max(400, effectiveAvailableMs * 0.96);
+
+    const finalRate = Math.max(targetBaseRate, Math.min(1.85, requiredRate));
     return Math.round(finalRate * 100) / 100;
   }
 
@@ -724,7 +775,7 @@
         return;
       }
 
-      const maxPrefetch = Math.min(3, upcomingSegments.length);
+      const maxPrefetch = Math.min(5, upcomingSegments.length);
       for (let i = 0; i < maxPrefetch; i++) {
         const seg = upcomingSegments[i];
         if (
@@ -746,7 +797,7 @@
      * @param {string} [sessionId]
      * @returns {Promise<boolean>} `true` nếu bắt đầu phát thành công
      */
-    async speakSegment(segment, sessionId) {
+    async speakSegment(segment, sessionId, nextSegmentStartMs) {
       if (
         !this.settings.enabled ||
         !this.settings.voiceoverEnabled ||
@@ -790,7 +841,7 @@
 
         if (audioRemainingMs > 40 && audioRemainingMs <= 700) {
           this._clearPendingTail();
-          this._pendingTailRequest = { segment, sessionId, catchUpBoost: 0.12 };
+          this._pendingTailRequest = { segment, sessionId, nextSegmentStartMs, catchUpBoost: 0.1 };
           const activeAudio = this._currentAudio;
 
           const flushTail = () => {
@@ -800,7 +851,8 @@
               this._executeSpeakSegmentNow(
                 pending.segment,
                 pending.sessionId,
-                pending.catchUpBoost
+                pending.catchUpBoost,
+                pending.nextSegmentStartMs
               );
             }
           };
@@ -815,7 +867,7 @@
       }
 
       this._clearPendingTail();
-      return this._executeSpeakSegmentNow(segment, sessionId, 0);
+      return this._executeSpeakSegmentNow(segment, sessionId, 0, nextSegmentStartMs);
     }
 
     /**
@@ -831,12 +883,15 @@
 
     /**
      * Thực thi phát âm thanh thuyết minh ngay lập tức cho một segment.
+     * Quan trọng: Tải sẵn audio mới TRƯỚC khi dừng audio cũ để đạt chuyển câu liền mạch 0ms (không bị hụt hơi/cà giật).
+     *
      * @param {Object} segment
      * @param {string} [sessionId]
-     * @param {number} [catchUpBoost=0] - Cộng thêm tốc độ nhẹ sau Smart Tail-Finish để bắt kịp nhịp video
+     * @param {number} [catchUpBoost=0]
+     * @param {number} [nextSegmentStartMs]
      * @returns {Promise<boolean>}
      */
-    async _executeSpeakSegmentNow(segment, sessionId, catchUpBoost) {
+    async _executeSpeakSegmentNow(segment, sessionId, catchUpBoost, nextSegmentStartMs) {
       if (
         !this.settings.enabled ||
         !this.settings.voiceoverEnabled ||
@@ -865,9 +920,6 @@
       this._lastSpokenSegmentId = segment.segmentId;
       const playbackToken = ++this._activePlaybackToken;
 
-      // Ngắt câu cũ đang đọc dở (nếu có) nhưng giữ nguyên trạng thái ducking mượt mà
-      this._stopCurrentPlaybackOnly();
-
       const speechText =
         this.settings.normalizeTechPronunciation !== false
           ? normalizeVietnameseTechSpeech(textVi)
@@ -880,39 +932,40 @@
           ? this.videoEl.playbackRate
           : 1.0;
 
-      // Tính toán thời lượng còn lại thực tế của segment tính từ currentTime hiện tại
-      let remainingDurationMs = Number(segment.durationMs) || 3000;
+      // Tính khung thời gian khả dụng thực tế (tận dụng cả khoảng nghỉ tự nhiên trước khi câu sau bắt đầu!)
+      let availableSlotMs = Number(segment.durationMs) || 3000;
+      const effectiveEndMs =
+        typeof nextSegmentStartMs === 'number' && nextSegmentStartMs > (segment.endMs || 0)
+          ? Math.min(nextSegmentStartMs, (segment.endMs || 0) + 2200)
+          : segment.endMs;
+
       if (
         this.videoEl &&
         !Number.isNaN(this.videoEl.currentTime) &&
-        typeof segment.endMs === 'number'
+        typeof effectiveEndMs === 'number'
       ) {
         const nowMs = Math.round(this.videoEl.currentTime * 1000);
-        if (segment.endMs > nowMs) {
-          remainingDurationMs = segment.endMs - nowMs;
+        if (effectiveEndMs > nowMs) {
+          availableSlotMs = effectiveEndMs - nowMs;
         }
       }
 
       const baseRate = computeDynamicSpeechRate(
         speechText || textVi,
-        remainingDurationMs,
+        availableSlotMs,
         this.settings.voiceSpeed,
         videoRate,
         this.settings.autoFitVoiceSpeed
       );
-      const dynamicRate = Math.min(1.6, Math.round((baseRate + (catchUpBoost || 0)) * 100) / 100);
+      const fallbackRate = Math.min(1.85, Math.round((baseRate + (catchUpBoost || 0)) * 100) / 100);
 
-      // Chế độ WEB_SPEECH trực tiếp HOẶC AUTO_BEST_FREE khi máy có sẵn giọng Neural Natural (Microsoft HoaiMy / NamMinh)
-      const shouldUseLocalNeuralWebSpeech =
-        this.settings.ttsProvider === TTS_PROVIDERS.WEB_SPEECH ||
-        (this.settings.ttsProvider === TTS_PROVIDERS.AUTO_BEST_FREE &&
-          hasNaturalVietnameseWebVoice());
-
-      if (shouldUseLocalNeuralWebSpeech) {
-        return this._playWithWebSpeech(speechText || textVi, dynamicRate, playbackToken);
+      // Chế độ WEB_SPEECH tường minh (luôn ưu tiên MP3 HTMLAudioElement cho AUTO_BEST_FREE / GOOGLE_TTS vì đo được chính xác audio.duration và không bị giật trên Chrome)
+      if (this.settings.ttsProvider === TTS_PROVIDERS.WEB_SPEECH) {
+        this._stopCurrentPlaybackOnly();
+        return this._playWithWebSpeech(speechText || textVi, fallbackRate, playbackToken);
       }
 
-      // Chế độ GOOGLE_TTS / AUTO_BEST_FREE (Chrome) / OPENAI_TTS (qua Background Synthesis + HTMLAudioElement)
+      // Tải (hoặc lấy từ Prefetch Cache 0ms) audioDataUrl TRƯỚC khi ngắt câu cũ -> ZERO dead air!
       const audioDataUrl = await this._fetchOrGetCachedAudioDataUrl(
         segment,
         sessionId
@@ -931,8 +984,11 @@
       if (audioDataUrl) {
         const playedOk = await this._playWithHtmlAudio(
           audioDataUrl,
-          dynamicRate,
-          playbackToken
+          fallbackRate,
+          playbackToken,
+          availableSlotMs,
+          videoRate,
+          catchUpBoost || 0
         );
         if (playedOk) {
           return true;
@@ -941,39 +997,94 @@
 
       // Fallback tức thì sang Web Speech API nếu Background TTS lỗi hoặc bị chặn autoplay
       if (playbackToken === this._activePlaybackToken) {
-        return this._playWithWebSpeech(speechText || textVi, dynamicRate, playbackToken);
+        this._stopCurrentPlaybackOnly();
+        return this._playWithWebSpeech(speechText || textVi, fallbackRate, playbackToken);
       }
 
       return false;
     }
 
     /**
-     * Phát âm thanh thuyết minh qua `HTMLAudioElement` (`new Audio(audioDataUrl)`).
-     * @param {string} audioDataUrl
-     * @param {number} playbackRate
-     * @param {number} playbackToken
-     * @returns {Promise<boolean>}
+     * Phát âm thanh thuyết minh qua `HTMLAudioElement` (`new Audio(audioDataUrl)`)
+     * với kỹ thuật **Exact MP3 Duration Time-Fitting**: chờ `loadedmetadata` (~2ms cho Data URL)
+     * để đo đúng `audio.duration` và co giãn tốc độ khớp 100% khung thời gian trước khi phát.
      */
-    async _playWithHtmlAudio(audioDataUrl, playbackRate, playbackToken) {
+    async _playWithHtmlAudio(
+      audioDataUrl,
+      fallbackRate,
+      playbackToken,
+      availableSlotMs,
+      videoRate,
+      catchUpBoost
+    ) {
       if (typeof Audio === 'undefined') {
         return false;
       }
 
       try {
         const audio = new Audio(audioDataUrl);
+        audio.preload = 'auto';
+
+        // Chờ đọc metadata MP3 (~1-3ms với Data URL) để biết chính xác tuyệt đối audio.duration
+        if (!Number.isFinite(audio.duration) || audio.duration <= 0) {
+          await new Promise((resolve) => {
+            const done = () => resolve();
+            const timer = setTimeout(done, 180);
+            audio.addEventListener(
+              'loadedmetadata',
+              () => {
+                clearTimeout(timer);
+                done();
+              },
+              { once: true }
+            );
+            audio.addEventListener(
+              'error',
+              () => {
+                clearTimeout(timer);
+                done();
+              },
+              { once: true }
+            );
+          });
+        }
+
+        if (
+          playbackToken !== this._activePlaybackToken ||
+          !this.settings.enabled ||
+          !this.settings.voiceoverEnabled ||
+          (this.videoEl && (this.videoEl.paused || this.videoEl.ended))
+        ) {
+          return false;
+        }
+
+        const exactRate =
+          Number.isFinite(audio.duration) && audio.duration > 0
+            ? computeExactAudioPlaybackRate(
+                audio.duration * 1000,
+                availableSlotMs,
+                this.settings.voiceSpeed,
+                videoRate || 1.0,
+                this.settings.autoFitVoiceSpeed,
+                catchUpBoost || 0
+              )
+            : fallbackRate;
+
         const volume =
           typeof this.settings.voiceVolume === 'number'
             ? Math.min(1, Math.max(0, this.settings.voiceVolume))
             : 1.0;
 
         audio.volume = volume;
-        audio.playbackRate = playbackRate;
+        audio.playbackRate = exactRate;
         if ('preservesPitch' in audio) {
           audio.preservesPitch = true;
         } else if ('webkitPreservesPitch' in audio) {
           audio.webkitPreservesPitch = true;
         }
 
+        // Chỉ ngắt câu cũ ngay khoảnh khắc câu mới đã sẵn sàng phát 100% -> Không còn khoảng lặng cà giật!
+        this._stopCurrentPlaybackOnly();
         this._currentAudio = audio;
         this.isSpeaking = true;
         this._applyAudioDucking();
@@ -1137,6 +1248,7 @@
   VoiceoverEngine.estimateVietnameseSpeechDurationMs =
     estimateVietnameseSpeechDurationMs;
   VoiceoverEngine.computeDynamicSpeechRate = computeDynamicSpeechRate;
+  VoiceoverEngine.computeExactAudioPlaybackRate = computeExactAudioPlaybackRate;
   VoiceoverEngine.selectBestVietnameseWebVoice = selectBestVietnameseWebVoice;
   VoiceoverEngine.hasNaturalVietnameseWebVoice = hasNaturalVietnameseWebVoice;
   VoiceoverEngine.normalizeVietnameseTechSpeech = normalizeVietnameseTechSpeech;
@@ -1146,6 +1258,7 @@
   root.VinaSubContent.estimateVietnameseSpeechDurationMs =
     estimateVietnameseSpeechDurationMs;
   root.VinaSubContent.computeDynamicSpeechRate = computeDynamicSpeechRate;
+  root.VinaSubContent.computeExactAudioPlaybackRate = computeExactAudioPlaybackRate;
   root.VinaSubContent.selectBestVietnameseWebVoice =
     selectBestVietnameseWebVoice;
   root.VinaSubContent.hasNaturalVietnameseWebVoice =
@@ -1158,6 +1271,7 @@
       VoiceoverEngine,
       estimateVietnameseSpeechDurationMs,
       computeDynamicSpeechRate,
+      computeExactAudioPlaybackRate,
       selectBestVietnameseWebVoice,
       hasNaturalVietnameseWebVoice,
       normalizeVietnameseTechSpeech

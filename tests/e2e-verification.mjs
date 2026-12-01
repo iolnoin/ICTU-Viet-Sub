@@ -219,7 +219,12 @@ thumb-sprites.jpg#xywh=480,0,160,90`;
   const shortRate = computeDynamicSpeechRate(shortViText, 4000, 1.05, 1.0, true);
   const longRate = computeDynamicSpeechRate(longViText, 3000, 1.05, 1.0, true);
   assert.equal(shortRate, 1.05, 'Câu ngắn vừa khung thời gian thì giữ nguyên tốc độ gốc 1.05x');
-  assert.ok(longRate > 1.2 && longRate <= 1.55, `Câu dài trong khung thời gian ngắn phải tự động tăng tốc hợp lý (${longRate}x)`);
+  assert.ok(longRate > 1.2 && longRate <= 1.85, `Câu dài trong khung thời gian ngắn phải tự động tăng tốc hợp lý (${longRate}x)`);
+
+  // Test v1.4.0: Exact MP3 Duration Fit (audio.duration = 4500ms cho khung 3000ms -> ~1.52x)
+  const { computeExactAudioPlaybackRate } = globalThis.VinaSubContent;
+  const exactFitRate = computeExactAudioPlaybackRate(4500, 3000, 1.05, 1.0, true, 0);
+  assert.ok(exactFitRate >= 1.45 && exactFitRate <= 1.6, `Exact MP3 Fit phải khớp chính xác khung giờ (${exactFitRate}x)`);
 
   // Kiểm tra Smart Audio Ducking & Volume Restoration trên mock video element
   const mockVideo = {

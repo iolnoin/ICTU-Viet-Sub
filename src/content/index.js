@@ -833,11 +833,13 @@
           activeSegment &&
           activeSegment.translatedText
         ) {
-          this.voiceover.speakSegment(activeSegment, this.sessionId);
+          const nextSeg = this.segments[activeSegment.index + 1];
+          const nextStartMs = nextSeg ? nextSeg.startMs : undefined;
+          this.voiceover.speakSegment(activeSegment, this.sessionId, nextStartMs);
 
           const upcomingForAudio = this._getUpcomingTranslatedSegments(
             activeSegment.index + 1,
-            2
+            5
           );
           if (upcomingForAudio.length > 0) {
             this.voiceover.prefetchUpcomingSegments(upcomingForAudio, this.sessionId);
@@ -1157,7 +1159,7 @@
           nowMs
         );
         if (nearestIdx !== -1) {
-          const upcoming = this._getUpcomingTranslatedSegments(nearestIdx, 3);
+          const upcoming = this._getUpcomingTranslatedSegments(nearestIdx, 5);
           if (upcoming.length > 0) {
             this.voiceover.prefetchUpcomingSegments(upcoming, this.sessionId);
           }
