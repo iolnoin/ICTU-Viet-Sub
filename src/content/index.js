@@ -283,6 +283,7 @@
 
       this.videoEl = null;
       this.lastRenderedSegmentId = '';
+      this._lastVoiceoverTriggeredSegmentId = '';
       this._batchCounter = 0;
       this._inFlightBatchesCount = 0;
       this._maxConcurrentBatches = 2;
@@ -483,6 +484,7 @@
       this.errorCode = ERROR_CODES.NONE;
       this.errorMessageVi = '';
       this.lastRenderedSegmentId = '';
+      this._lastVoiceoverTriggeredSegmentId = '';
       this._inFlightBatchesCount = 0;
     }
 
@@ -804,7 +806,8 @@
 
     /**
      * Đồng bộ câu phụ đề khớp với `video.currentTime` lên `SubtitleOverlay`
-     * và kích hoạt đọc thuyết minh tiếng Việt qua `VoiceoverEngine`.
+     * và kích hoạt đọc thuyết minh tiếng Việt qua `VoiceoverEngine` (tách biệt với renderSignature
+     * để không bao giờ kích hoạt lại hay làm gián đoạn câu đang đọc khi lô dịch khác trả về).
      */
     _syncActiveSubtitleToOverlay() {
       if (!this.settings.enabled || this.segments.length === 0) {
@@ -825,25 +828,37 @@
       if (renderSignature !== this.lastRenderedSegmentId) {
         this.lastRenderedSegmentId = renderSignature;
         this.overlay.renderSegment(activeSegment);
+      }
 
-        // Đồng bộ Lồng tiếng Việt (VoiceoverEngine) ngay khi chuyển sang câu mới hoặc khi câu hiện tại vừa dịch xong
-        if (
-          this.voiceover &&
-          this.settings.voiceoverEnabled &&
-          activeSegment &&
-          activeSegment.translatedText
-        ) {
+      // Đồng bộ Lồng tiếng Việt độc lập với render overlay:
+      // Chỉ gọi speakSegment đúng 1 lần khi sang câu mới hoặc khi câu hiện tại lần đầu có bản dịch
+      // và chưa được phát/xếp hàng trong VoiceoverEngine.
+      if (
+        this.voiceover &&
+        this.settings.voiceoverEnabled &&
+        activeSegment &&
+        activeSegment.translatedText &&
+        activeSegment.segmentId !== this._lastVoiceoverTriggeredSegmentId &&
+        !(this.videoEl && (this.videoEl.paused || this.videoEl.ended))
+      ) {
+        const alreadyActiveOrQueued =
+          typeof this.voiceover.isSegmentActiveOrQueued === 'function' &&
+          this.voiceover.isSegmentActiveOrQueued(activeSegment.segmentId);
+
+        this._lastVoiceoverTriggeredSegmentId = activeSegment.segmentId;
+
+        if (!alreadyActiveOrQueued) {
           const nextSeg = this.segments[activeSegment.index + 1];
           const nextStartMs = nextSeg ? nextSeg.startMs : undefined;
           this.voiceover.speakSegment(activeSegment, this.sessionId, nextStartMs);
+        }
 
-          const upcomingForAudio = this._getUpcomingTranslatedSegments(
-            activeSegment.index + 1,
-            5
-          );
-          if (upcomingForAudio.length > 0) {
-            this.voiceover.prefetchUpcomingSegments(upcomingForAudio, this.sessionId);
-          }
+        const upcomingForAudio = this._getUpcomingTranslatedSegments(
+          activeSegment.index + 1,
+          6
+        );
+        if (upcomingForAudio.length > 0) {
+          this.voiceover.prefetchUpcomingSegments(upcomingForAudio, this.sessionId);
         }
       }
     }
@@ -861,6 +876,7 @@
      * Dừng ngay tiếng thuyết minh câu cũ và khớp phụ đề tức thì `< 1ms`.
      */
     _onVideoSeeking() {
+      this._lastVoiceoverTriggeredSegmentId = '';
       if (this.voiceover) {
         this.voiceover.onVideoSeeked();
       }
@@ -874,6 +890,7 @@
      * 3. Đẩy ngay lập tức lô ưu tiên cao (`priority: 'HIGH'`) tại điểm tua mới.
      */
     _onVideoSeeked() {
+      this._lastVoiceoverTriggeredSegmentId = '';
       if (this.voiceover) {
         this.voiceover.onVideoSeeked();
       }
@@ -1095,6 +1112,7 @@
 
       const items = Array.isArray(batchData.items) ? batchData.items : [];
       let newlyTranslated = 0;
+      const updatedSegmentIds = new Set();
 
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
@@ -1121,8 +1139,10 @@
           }
           targetSeg.translatedText = item.translatedText.trim();
           targetSeg.translationStatus = 'TRANSLATED';
+          updatedSegmentIds.add(targetSeg.segmentId);
         } else if (targetSeg && targetSeg.translationStatus === 'TRANSLATING') {
           targetSeg.translationStatus = 'FAILED';
+          updatedSegmentIds.add(targetSeg.segmentId);
         }
       }
 
@@ -1148,18 +1168,23 @@
         );
       }
 
-      // Render câu vừa dịch xong và kích hoạt ngay VoiceoverEngine + Prefetch 2 câu kế tiếp
-      this.lastRenderedSegmentId = '';
-      this._syncActiveSubtitleToOverlay();
+      // Chỉ làm mới overlay khi câu đang hiển thị thực sự thuộc lô vừa nhận —
+      // tuyệt đối không reset bừa để tránh re-trigger hay gián đoạn câu đang phát thuyết minh!
+      const nowMs = this.getCurrentTimeMs();
+      const activeSegment = this.merger.findActiveSegment(this.segments, nowMs);
+      if (activeSegment && updatedSegmentIds.has(activeSegment.segmentId)) {
+        this.lastRenderedSegmentId = '';
+        this._syncActiveSubtitleToOverlay();
+      }
 
+      // Prefetch đón đầu 6 câu đã dịch kế tiếp để tải & giải mã sẵn PCM silence boundaries trong RAM
       if (this.voiceover && this.settings.enabled && this.settings.voiceoverEnabled) {
-        const nowMs = this.getCurrentTimeMs();
         const nearestIdx = this.merger.findNearestUpcomingSegmentIndex(
           this.segments,
           nowMs
         );
         if (nearestIdx !== -1) {
-          const upcoming = this._getUpcomingTranslatedSegments(nearestIdx, 5);
+          const upcoming = this._getUpcomingTranslatedSegments(nearestIdx, 6);
           if (upcoming.length > 0) {
             this.voiceover.prefetchUpcomingSegments(upcoming, this.sessionId);
           }
@@ -1197,6 +1222,9 @@
       ) {
         this._loadAndProcessCaptions(this.videoId, this.sessionId);
       } else {
+        if (!prevEnabled && updated.enabled) {
+          this._lastVoiceoverTriggeredSegmentId = '';
+        }
         this.lastRenderedSegmentId = '';
         this._syncActiveSubtitleToOverlay();
         this._scheduleLookaheadTranslation(false);
@@ -1210,6 +1238,7 @@
     async _handleQuickToggleVoiceoverFromPlayer(nextVoiceState) {
       const updated = validateSettings(nextVoiceState, this.settings);
       const prevEnabled = this.settings.enabled;
+      const prevVoiceoverEnabled = this.settings.voiceoverEnabled;
       this.settings = updated;
 
       this.overlay.applySettings(updated);
@@ -1235,6 +1264,12 @@
       ) {
         this._loadAndProcessCaptions(this.videoId, this.sessionId);
       } else {
+        if (
+          (!prevVoiceoverEnabled && updated.voiceoverEnabled) ||
+          (!prevEnabled && updated.enabled)
+        ) {
+          this._lastVoiceoverTriggeredSegmentId = '';
+        }
         this.lastRenderedSegmentId = '';
         this._syncActiveSubtitleToOverlay();
         this._scheduleLookaheadTranslation(false);
@@ -1277,6 +1312,13 @@
         return;
       }
 
+      if (
+        (!prevSettings.voiceoverEnabled && nextSettings.voiceoverEnabled) ||
+        (!prevSettings.enabled && nextSettings.enabled)
+      ) {
+        this._lastVoiceoverTriggeredSegmentId = '';
+      }
+
       this.lastRenderedSegmentId = '';
       this._syncActiveSubtitleToOverlay();
       this._scheduleLookaheadTranslation(false);
@@ -1312,6 +1354,7 @@
           this.segments[i].translationStatus = 'TRANSLATED';
         }
         this.translatedSegmentsCount = this.segments.length;
+        this._lastVoiceoverTriggeredSegmentId = '';
         this._updateSessionState(SESSION_STATES.READY, ERROR_CODES.NONE, '');
         this._syncActiveSubtitleToOverlay();
         return;
@@ -1327,6 +1370,7 @@
       this.usingFallback = false;
       this._inFlightBatchesCount = 0;
       this.lastRenderedSegmentId = '';
+      this._lastVoiceoverTriggeredSegmentId = '';
 
       this._updateSessionState(SESSION_STATES.TRANSLATING, ERROR_CODES.NONE, '');
       this._syncActiveSubtitleToOverlay();

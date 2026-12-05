@@ -61,6 +61,21 @@ const PROVIDER_PILL_LABELS = Object.freeze({
   [TRANSLATION_PROVIDERS.OPENAI_COMPATIBLE]: 'OpenAI / Tùy chỉnh'
 });
 
+const FREE_AI_PRESETS = Object.freeze({
+  GEMINI_FREE: Object.freeze({
+    provider: TRANSLATION_PROVIDERS.GEMINI,
+    aiModel: 'gemini-2.5-flash',
+    customApiEndpoint: '',
+    toastMessage: 'Đã bật preset Google Gemini 2.5 Flash (Miễn phí) — Dán API Key để sử dụng'
+  }),
+  GROQ_FREE: Object.freeze({
+    provider: TRANSLATION_PROVIDERS.OPENAI_COMPATIBLE,
+    aiModel: 'llama-3.3-70b-versatile',
+    customApiEndpoint: 'https://api.groq.com/openai/v1/chat/completions',
+    toastMessage: 'Đã bật preset Groq Llama 3.3 70B (Siêu tốc) — Dán API Key để sử dụng'
+  })
+});
+
 const DISPLAY_MODE_CYCLE = Object.freeze([
   DISPLAY_MODES.BILINGUAL,
   DISPLAY_MODES.VI_ONLY,
@@ -157,6 +172,8 @@ const dom = {
   voiceSpeedSlider: document.getElementById('voiceSpeedSlider'),
   voiceSpeedValueLabel: document.getElementById('voiceSpeedValueLabel'),
   chkAutoFitVoiceSpeed: document.getElementById('chkAutoFitVoiceSpeed'),
+  chkSmartTailFinish: document.getElementById('chkSmartTailFinish'),
+  chkNormalizeTechPronunciation: document.getElementById('chkNormalizeTechPronunciation'),
   voiceVolumeSlider: document.getElementById('voiceVolumeSlider'),
   voiceVolumeValueLabel: document.getElementById('voiceVolumeValueLabel'),
   chkDuckingEnabled: document.getElementById('chkDuckingEnabled'),
@@ -189,6 +206,10 @@ const dom = {
   // Khu vực 4: AI Provider & Config
   aiProviderAccordion: document.getElementById('aiProviderAccordion'),
   activeProviderPill: document.getElementById('activeProviderPill'),
+  freeAiPresetsBox: document.getElementById('freeAiPresetsBox'),
+  freeAiPresetGroup: document.getElementById('freeAiPresetGroup'),
+  btnPresetGeminiFree: document.getElementById('btnPresetGeminiFree'),
+  btnPresetGroqFree: document.getElementById('btnPresetGroqFree'),
   providerGroup: document.getElementById('providerGroup'),
   aiConfigPanel: document.getElementById('aiConfigPanel'),
   inputAiModel: document.getElementById('inputAiModel'),
@@ -196,6 +217,9 @@ const dom = {
   inputApiKey: document.getElementById('inputApiKey'),
   btnToggleApiKeyVisibility: document.getElementById('btnToggleApiKeyVisibility'),
   apiKeyVisibilityLabel: document.getElementById('apiKeyVisibilityLabel'),
+  aiKeyHelperBox: document.getElementById('aiKeyHelperBox'),
+  linkGeminiFreeKey: document.getElementById('linkGeminiFreeKey'),
+  linkGroqFreeKey: document.getElementById('linkGroqFreeKey'),
   customEndpointGroup: document.getElementById('customEndpointGroup'),
   inputCustomEndpoint: document.getElementById('inputCustomEndpoint'),
   btnTestProviderConnection: document.getElementById('btnTestProviderConnection'),
@@ -442,6 +466,14 @@ function renderSettingsToUI(settings) {
   if (dom.chkAutoFitVoiceSpeed) {
     dom.chkAutoFitVoiceSpeed.checked = Boolean(currentSettings.autoFitVoiceSpeed);
   }
+  if (dom.chkSmartTailFinish) {
+    dom.chkSmartTailFinish.checked = Boolean(currentSettings.smartTailFinish);
+  }
+  if (dom.chkNormalizeTechPronunciation) {
+    dom.chkNormalizeTechPronunciation.checked = Boolean(
+      currentSettings.normalizeTechPronunciation
+    );
+  }
 
   const voiceVolPercent = Math.round(Number(currentSettings.voiceVolume ?? 1.0) * 100);
   if (dom.voiceVolumeSlider) {
@@ -519,10 +551,38 @@ function renderSettingsToUI(settings) {
 
   // Khu vực 4: Nguồn dịch & Cấu hình AI
   updateRadioGroupUI(dom.providerGroup, 'data-provider', currentSettings.provider);
+  const normalizedEndpoint = (currentSettings.customApiEndpoint || '').trim().toLowerCase();
+  const normalizedModel = (currentSettings.aiModel || '').trim().toLowerCase();
+  const isGroqEndpoint = normalizedEndpoint.includes('api.groq.com');
+  const isGeminiFreePreset =
+    currentSettings.provider === TRANSLATION_PROVIDERS.GEMINI &&
+    normalizedModel === 'gemini-2.5-flash' &&
+    normalizedEndpoint === '';
+  const isGroqFreePreset =
+    currentSettings.provider === TRANSLATION_PROVIDERS.OPENAI_COMPATIBLE &&
+    normalizedModel === 'llama-3.3-70b-versatile' &&
+    isGroqEndpoint;
+
+  if (dom.btnPresetGeminiFree) {
+    dom.btnPresetGeminiFree.classList.toggle('is-active', isGeminiFreePreset);
+    dom.btnPresetGeminiFree.setAttribute('aria-pressed', isGeminiFreePreset ? 'true' : 'false');
+  }
+  if (dom.btnPresetGroqFree) {
+    dom.btnPresetGroqFree.classList.toggle('is-active', isGroqFreePreset);
+    dom.btnPresetGroqFree.setAttribute('aria-pressed', isGroqFreePreset ? 'true' : 'false');
+  }
+
   if (dom.activeProviderPill) {
-    dom.activeProviderPill.textContent =
-      PROVIDER_PILL_LABELS[currentSettings.provider] ||
-      PROVIDER_PILL_LABELS[TRANSLATION_PROVIDERS.FREE_GTX];
+    if (
+      currentSettings.provider === TRANSLATION_PROVIDERS.OPENAI_COMPATIBLE &&
+      isGroqEndpoint
+    ) {
+      dom.activeProviderPill.textContent = 'Groq Llama 3.3 • Siêu tốc';
+    } else {
+      dom.activeProviderPill.textContent =
+        PROVIDER_PILL_LABELS[currentSettings.provider] ||
+        PROVIDER_PILL_LABELS[TRANSLATION_PROVIDERS.FREE_GTX];
+    }
   }
 
   const requiresAiConfig =
@@ -534,6 +594,16 @@ function renderSettingsToUI(settings) {
   }
   if (dom.customEndpointGroup) {
     dom.customEndpointGroup.hidden =
+      currentSettings.provider !== TRANSLATION_PROVIDERS.OPENAI_COMPATIBLE;
+  }
+  if (dom.aiKeyHelperBox) {
+    dom.aiKeyHelperBox.hidden = !requiresAiConfig;
+  }
+  if (dom.linkGeminiFreeKey) {
+    dom.linkGeminiFreeKey.hidden = currentSettings.provider !== TRANSLATION_PROVIDERS.GEMINI;
+  }
+  if (dom.linkGroqFreeKey) {
+    dom.linkGroqFreeKey.hidden =
       currentSettings.provider !== TRANSLATION_PROVIDERS.OPENAI_COMPATIBLE;
   }
 
@@ -997,6 +1067,30 @@ function bindUIEvents() {
     });
   }
 
+  if (dom.chkSmartTailFinish) {
+    dom.chkSmartTailFinish.addEventListener('change', () => {
+      const smartTailFinish = Boolean(dom.chkSmartTailFinish.checked);
+      applySettingsChange({ smartTailFinish });
+      showToast(
+        smartTailFinish
+          ? 'Đã bật chế độ đọc trọn câu không cắt ngang (Zero-Cut Queue)'
+          : 'Đã tắt chế độ đợi trọn câu Zero-Cut Queue'
+      );
+    });
+  }
+
+  if (dom.chkNormalizeTechPronunciation) {
+    dom.chkNormalizeTechPronunciation.addEventListener('change', () => {
+      const normalizeTechPronunciation = Boolean(dom.chkNormalizeTechPronunciation.checked);
+      applySettingsChange({ normalizeTechPronunciation });
+      showToast(
+        normalizeTechPronunciation
+          ? 'Đã bật chuẩn hóa phát âm thuật ngữ CNTT'
+          : 'Đã tắt chuẩn hóa phát âm thuật ngữ CNTT'
+      );
+    });
+  }
+
   if (dom.voiceVolumeSlider) {
     dom.voiceVolumeSlider.addEventListener('input', () => {
       const percent = Number(dom.voiceVolumeSlider.value || 100);
@@ -1270,6 +1364,52 @@ function bindUIEvents() {
   }
 
   // 6. Khu vực 4: Nguồn dịch & Cấu hình AI
+  // 6A. Bật nhanh 1 chạm: AI Dịch Sâu Ý Tác Giả (Gemini 2.5 Flash / Groq Llama 3.3 70B Free Tier)
+  if (dom.freeAiPresetGroup) {
+    dom.freeAiPresetGroup.addEventListener('click', (event) => {
+      const btn =
+        event.target instanceof Element ? event.target.closest('[data-free-ai-preset]') : null;
+      if (!btn) {
+        return;
+      }
+      const presetKey = btn.getAttribute('data-free-ai-preset');
+      const preset = presetKey && FREE_AI_PRESETS[presetKey];
+      if (!preset) {
+        return;
+      }
+
+      if (textInputDebounceTimer) {
+        clearTimeout(textInputDebounceTimer);
+        textInputDebounceTimer = null;
+      }
+
+      if (dom.inputAiModel) {
+        dom.inputAiModel.value = preset.aiModel;
+      }
+      if (dom.inputCustomEndpoint) {
+        dom.inputCustomEndpoint.value = preset.customApiEndpoint;
+      }
+      if (dom.testConnectionResult) {
+        dom.testConnectionResult.hidden = true;
+      }
+      if (dom.aiProviderAccordion) {
+        dom.aiProviderAccordion.open = true;
+      }
+
+      applySettingsChange({
+        provider: preset.provider,
+        aiModel: preset.aiModel,
+        customApiEndpoint: preset.customApiEndpoint
+      });
+
+      if (dom.inputApiKey && !dom.inputApiKey.value.trim()) {
+        dom.inputApiKey.focus();
+      }
+
+      showToast(preset.toastMessage);
+    });
+  }
+
   if (dom.providerGroup) {
     dom.providerGroup.addEventListener('click', (event) => {
       const btn = event.target instanceof Element ? event.target.closest('[data-provider]') : null;

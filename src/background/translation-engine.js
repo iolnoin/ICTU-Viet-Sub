@@ -64,6 +64,16 @@ const TECHNICAL_PROTECTED_TERMS = [
   'OAuth', 'JWT', 'Token', 'Bug', 'Debug', 'Refactor', 'Compile', 'Compiler', 'Runtime'
 ];
 
+function createAbortError() {
+  const err = new RateLimiterError(
+    'Phiên dịch đã bị hủy.',
+    ERROR_CODES.SESSION_CANCELLED,
+    { retryable: false }
+  );
+  err.name = 'AbortError';
+  return err;
+}
+
 /**
  * Creates a combined AbortSignal that triggers when either the parent session signal aborts
  * or the per-request timeout expires.
@@ -170,6 +180,7 @@ export function postProcessVietnameseSubtitle(rawText, style = TRANSLATION_STYLE
   if (!rawText || typeof rawText !== 'string') return '';
 
   let text = rawText
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .replace(/\r\n/g, ' ')
     .replace(/\n+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -180,48 +191,53 @@ export function postProcessVietnameseSubtitle(rawText, style = TRANSLATION_STYLE
   // Remove stray quotes or bracket artifacts around single lines
   text = text.replace(/^["'“”]+|["'“”]+$/g, '').trim();
 
-  // Fix spacing before Vietnamese punctuation
+  // Fix spacing around Vietnamese punctuation WITHOUT breaking tech/domain dots like Node.js, Next.js, Vue.js, app.py
   text = text
     .replace(/\s+([,.;:?!…])/g, '$1')
-    .replace(/([,.;:?!])(?=[^\s.,;:?!0-9"”')\]])/g, '$1 ');
+    .replace(/([,;:?!])(?=[^\s.,;:?!0-9"”')\]])/g, '$1 ')
+    .replace(/(\.)(?=[A-ZÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ])/g, '$1 ');
 
   // If LITERAL mode is selected, only normalize whitespace/punctuation without idiomatic rewriting
   if (style === TRANSLATION_STYLES.LITERAL) {
     return text.replace(/\s+/g, ' ').trim();
   }
 
+  // Helper for Unicode-aware Vietnamese word-boundary matching (JS `\b` only handles ASCII)
+  const viBoundary = (inner) =>
+    new RegExp(`(?<![\\p{L}\\p{N}_])(?:${inner})(?![\\p{L}\\p{N}_])`, 'giu');
+
   // Common stiff machine-translation patterns -> natural Vietnamese spoken phrasing
   const commonNaturalReplacements = [
     // Greeting & transitions
-    [/\bXin chào các chàng trai\b/gi, 'Chào các bạn'],
-    [/\bChào các chàng trai\b/gi, 'Chào các bạn'],
-    [/\bNày các chàng trai\b/gi, 'Này các bạn'],
-    [/\bcác chàng trai\b/gi, 'các bạn'],
-    [/\bChào mừng trở lại với kênh của tôi\b/gi, 'Chào mừng các bạn đã quay trở lại kênh'],
-    [/\bChào mừng quay trở lại\b/gi, 'Chào mừng các bạn quay trở lại'],
-    [/\bTrong video ngày hôm nay\b/gi, 'Trong video hôm nay'],
-    [/\bHãy bắt đầu ngay thôi\b/gi, 'Cùng bắt đầu ngay nhé'],
-    [/\bHãy đi sâu vào\b/gi, 'Hãy cùng đi sâu vào'],
-    [/\bHãy cùng lặn vào\b/gi, 'Hãy cùng bắt đầu tìm hiểu'],
-    [/\bKhông chần chừ thêm nữa\b/gi, 'Không để các bạn chờ lâu thêm nữa'],
+    [viBoundary('Xin chào các chàng trai'), 'Chào các bạn'],
+    [viBoundary('Chào các chàng trai'), 'Chào các bạn'],
+    [viBoundary('Này các chàng trai'), 'Này các bạn'],
+    [viBoundary('các chàng trai'), 'các bạn'],
+    [viBoundary('Chào mừng trở lại với kênh của tôi'), 'Chào mừng các bạn đã quay trở lại kênh'],
+    [viBoundary('Chào mừng quay trở lại'), 'Chào mừng các bạn quay trở lại'],
+    [viBoundary('Trong video ngày hôm nay'), 'Trong video hôm nay'],
+    [viBoundary('Hãy bắt đầu ngay thôi'), 'Cùng bắt đầu ngay nhé'],
+    [viBoundary('Hãy đi sâu vào'), 'Hãy cùng đi sâu vào'],
+    [viBoundary('Hãy cùng lặn vào'), 'Hãy cùng bắt đầu tìm hiểu'],
+    [viBoundary('Không chần chừ thêm nữa'), 'Không để các bạn chờ lâu thêm nữa'],
     // Stiff passive / literal constructs
-    [/\bNó được khuyến khích để\b/gi, 'Bạn nên'],
-    [/\bNó là quan trọng để\b/gi, 'Điều quan trọng là phải'],
-    [/\bNó là cần thiết để\b/gi, 'Cần phải'],
-    [/\bNó có vẻ như là\b/gi, 'Có vẻ như'],
-    [/\bNó phụ thuộc vào\b/gi, 'Điều này tùy thuộc vào'],
-    [/\bCó một cái nhìn tại\b/gi, 'Hãy cùng xem qua'],
-    [/\bHãy có một cái nhìn\b/gi, 'Hãy cùng xem'],
-    [/\bLàm thế nào để bạn\b/gi, 'Làm sao để bạn'],
-    [/\bĐiều gì sẽ xảy ra nếu\b/gi, 'Sẽ thế nào nếu'],
-    [/\bBây giờ chúng ta hãy\b/gi, 'Giờ chúng ta hãy'],
-    [/\bTôi sẽ chỉ cho bạn thấy\b/gi, 'Mình sẽ hướng dẫn các bạn'],
-    [/\bTôi sẽ cho bạn thấy\b/gi, 'Mình sẽ cho các bạn xem'],
-    [/\bNhư bạn có thể nhìn thấy\b/gi, 'Như các bạn có thể thấy'],
-    [/\bNhư bạn có thể thấy\b/gi, 'Như các bạn thấy đấy'],
-    [/\bĐừng quên nhấn đăng ký\b/gi, 'Đừng quên bấm đăng ký kênh'],
-    [/\bHãy chắc chắn rằng bạn\b/gi, 'Các bạn nhớ'],
-    [/\bHãy đảm bảo rằng bạn\b/gi, 'Hãy nhớ']
+    [viBoundary('Nó được khuyến khích để'), 'Bạn nên'],
+    [viBoundary('Nó là quan trọng để'), 'Điều quan trọng là phải'],
+    [viBoundary('Nó là cần thiết để'), 'Cần phải'],
+    [viBoundary('Nó có vẻ như là'), 'Có vẻ như'],
+    [viBoundary('Nó phụ thuộc vào'), 'Điều này tùy thuộc vào'],
+    [viBoundary('Có một cái nhìn tại'), 'Hãy cùng xem qua'],
+    [viBoundary('Hãy có một cái nhìn'), 'Hãy cùng xem'],
+    [viBoundary('Làm thế nào để bạn'), 'Làm sao để bạn'],
+    [viBoundary('Điều gì sẽ xảy ra nếu'), 'Sẽ thế nào nếu'],
+    [viBoundary('Bây giờ chúng ta hãy'), 'Giờ chúng ta hãy'],
+    [viBoundary('Tôi sẽ chỉ cho bạn thấy'), 'Mình sẽ hướng dẫn các bạn'],
+    [viBoundary('Tôi sẽ cho bạn thấy'), 'Mình sẽ cho các bạn xem'],
+    [viBoundary('Như bạn có thể nhìn thấy'), 'Như các bạn có thể thấy'],
+    [viBoundary('Như bạn có thể thấy'), 'Như các bạn thấy đấy'],
+    [viBoundary('Đừng quên nhấn đăng ký'), 'Đừng quên bấm đăng ký kênh'],
+    [viBoundary('Hãy chắc chắn rằng bạn'), 'Các bạn nhớ'],
+    [viBoundary('Hãy đảm bảo rằng bạn'), 'Hãy nhớ']
   ];
 
   for (const [pattern, replacement] of commonNaturalReplacements) {
@@ -231,27 +247,27 @@ export function postProcessVietnameseSubtitle(rawText, style = TRANSLATION_STYLE
   // Style-specific nuance adjustments
   if (style === TRANSLATION_STYLES.CASUAL) {
     text = text
-      .replace(/\bChúng tôi sẽ\b/g, 'Tụi mình sẽ')
-      .replace(/\bTôi nghĩ rằng\b/gi, 'Mình nghĩ là')
-      .replace(/\bTôi cảm thấy\b/gi, 'Mình thấy')
-      .replace(/\bCác bạn có biết không\b/gi, 'Mọi người biết gì không')
-      .replace(/\bThật sự rất tuyệt vời\b/gi, 'Thực sự cực kỳ đỉnh luôn');
+      .replace(viBoundary('Chúng tôi sẽ'), 'Tụi mình sẽ')
+      .replace(viBoundary('Tôi nghĩ rằng'), 'Mình nghĩ là')
+      .replace(viBoundary('Tôi cảm thấy'), 'Mình thấy')
+      .replace(viBoundary('Các bạn có biết không'), 'Mọi người biết gì không')
+      .replace(viBoundary('Thật sự rất tuyệt vời'), 'Thực sự cực kỳ đỉnh luôn');
   } else if (style === TRANSLATION_STYLES.NATURAL) {
     text = text
-      .replace(/\bTôi nghĩ rằng\b/gi, 'Mình nghĩ là')
-      .replace(/\bTôi muốn nói rằng\b/gi, 'Ý mình là');
+      .replace(viBoundary('Tôi nghĩ rằng'), 'Mình nghĩ là')
+      .replace(viBoundary('Tôi muốn nói rằng'), 'Ý mình là');
   } else if (style === TRANSLATION_STYLES.ACADEMIC) {
     text = text
-      .replace(/\bMình nghĩ là\b/gi, 'Tôi cho rằng')
-      .replace(/\bTụi mình\b/gi, 'Chúng ta')
-      .replace(/\bcực kỳ\b/gi, 'vô cùng');
+      .replace(viBoundary('Mình nghĩ là'), 'Tôi cho rằng')
+      .replace(viBoundary('Tụi mình'), 'Chúng ta')
+      .replace(viBoundary('cực kỳ'), 'vô cùng');
   } else if (style === TRANSLATION_STYLES.TECHNICAL) {
     // Restore common mistranslated programming terms if Google Translate translated them
     text = text
-      .replace(/\bngười phục vụ\b/gi, 'server')
-      .replace(/\bkhách hàng\s*\(client\)/gi, 'client')
-      .replace(/\bthùng chứa\s*(Docker)?\b/gi, 'container $1')
-      .replace(/\bống dẫn\s*(CI\/CD)?\b/gi, 'pipeline $1');
+      .replace(viBoundary('người phục vụ'), 'server')
+      .replace(viBoundary('khách hàng\\s*\\(client\\)'), 'client')
+      .replace(viBoundary('thùng chứa\\s*(Docker)?'), (_, d) => (d ? `container ${d}` : 'container'))
+      .replace(viBoundary('ống dẫn\\s*(CI\\/CD)?'), (_, s) => (s ? `pipeline ${s}` : 'pipeline'));
   }
 
   // Apply ICTU IT & Academic post-polishing
@@ -433,24 +449,57 @@ async function callGtxEndpoint(queryText, sourceLang, signal) {
 }
 
 /**
- * Context-Preserving Batch Packing for `FREE_GTX`:
- * Packs all items into a single multi-line payload separated by a deterministic anchor delimiter
- * so Google Translate translates the batch with paragraph-level coherence.
- * Then splits the result back strictly to `items.length`.
- * If the returned segment count diverges from `items.length`, falls back to translating missing lines individually.
+ * Extracts a single clean leading context sentence from `previousContext` to preserve
+ * cross-batch pronouns, tone, and topic continuity during FREE_GTX paragraph packing.
+ *
+ * @param {Array<{index?: number, originalText?: string}>} [previousContext]
+ * @returns {string}
+ */
+function extractLeadingContextLine(previousContext) {
+  if (!Array.isArray(previousContext) || previousContext.length === 0) {
+    return '';
+  }
+  for (let i = previousContext.length - 1; i >= 0; i--) {
+    const entry = previousContext[i];
+    const text = String((entry && entry.originalText) || '')
+      .replace(/\r?\n+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (text.length >= 6) {
+      return text;
+    }
+  }
+  return '';
+}
+
+/**
+ * Context-Preserving Coherent Batch Packing for `FREE_GTX` (v2.0):
+ * 1. Packs items using pure newline separation (`\n`) WITHOUT `[#0]` bullet prefixes so Google Translate
+ *    treats continuous speech as a coherent narrative/lecture rather than disconnected bullet items.
+ * 2. When `items.length > 1` and `previousContext` is available, prepends 1 leading context sentence
+ *    so cross-batch pronouns and meaning stay coherent, then strips the leading context line out after translation.
+ * 3. If the returned line count ever diverges from the expected count, gracefully falls back to
+ *    anchored `[#0]` batch splitting and per-line translation so alignment is always 100% exact.
  *
  * @param {Array<{segmentId: string, index: number, originalText: string}>} items
- * @param {string} sourceLang
- * @param {string} style
+ * @param {string} [sourceLang='auto']
+ * @param {string} [style=TRANSLATION_STYLES.NATURAL]
  * @param {AbortSignal} [signal]
+ * @param {Array<{index?: number, originalText?: string, translatedText?: string}>} [previousContext=[]]
  * @returns {Promise<Array<{segmentId: string, index: number, originalText: string, translatedText: string}>>}
  */
-export async function translateWithFreeGtx(items, sourceLang = 'auto', style = TRANSLATION_STYLES.NATURAL, signal) {
+export async function translateWithFreeGtx(
+  items,
+  sourceLang = 'auto',
+  style = TRANSLATION_STYLES.NATURAL,
+  signal,
+  previousContext = []
+) {
   if (!Array.isArray(items) || items.length === 0) {
     return [];
   }
 
-  // Normalize single-line texts and run ICTU IT Linguistics pre-processor (idioms + glossary masking)
+  // Normalize single-line texts and run v2.0 Tech + Storytelling Linguistics pre-processor
   const prepared = items.map((item, idx) => {
     const cleanOrig = String(item.originalText || '')
       .replace(/\r?\n+/g, ' ')
@@ -487,44 +536,80 @@ export async function translateWithFreeGtx(items, sourceLang = 'auto', style = T
     }];
   }
 
-  // Context-Preserving Batch Packing using newline + bracketed anchor `[[#0]]`, `[[#1]]`...
-  // Also supports plain newline splitting if GTX preserves line breaks cleanly.
-  const packedLines = prepared.map((p, idx) => `[#${idx}] ${p.maskedText}`);
-  const packedPayload = packedLines.join('\n');
+  // Primary Strategy: Pure newline coherent paragraph packing (+ optional 1 leading previousContext sentence)
+  const rawLeadingContext = extractLeadingContextLine(previousContext);
+  const hasLeadingContext = rawLeadingContext.length > 0;
+  const leadingContextPrepared = hasLeadingContext
+    ? prepareSourceTextForFreeTranslation(rawLeadingContext, style).preparedText
+    : '';
 
-  const rawBatchResult = await callGtxEndpoint(packedPayload, sourceLang, signal);
-
-  // Attempt 1: Parse by anchor tags `[#0]`, `[#1]` (tolerant of spaces introduced by Google Translate like `[ # 0 ]`)
-  const parsedByAnchor = new Map();
-  const anchorRegex = /\[\s*#\s*(\d+)\s*\]\s*([\s\S]*?)(?=(?:\[\s*#\s*\d+\s*\])|$)/g;
-  let match;
-  while ((match = anchorRegex.exec(rawBatchResult)) !== null) {
-    const idx = Number(match[1]);
-    const content = String(match[2] || '').trim();
-    if (idx >= 0 && idx < prepared.length && content.length > 0) {
-      parsedByAnchor.set(idx, content);
+  // Map only non-empty prepared items into the batch payload so blank items never shift line alignment
+  const nonEmptyIndices = [];
+  const payloadLines = [];
+  if (hasLeadingContext && leadingContextPrepared) {
+    payloadLines.push(leadingContextPrepared);
+  }
+  for (let i = 0; i < prepared.length; i++) {
+    if (prepared[i].maskedText.length > 0) {
+      nonEmptyIndices.push(i);
+      payloadLines.push(prepared[i].maskedText);
     }
   }
 
-  // Attempt 2: If anchor parsing didn't capture all lines, try strict newline splitting
-  let fallbackLines = [];
-  if (parsedByAnchor.size !== prepared.length) {
-    fallbackLines = rawBatchResult
+  /** @type {Map<number, string>} */
+  const alignedCandidates = new Map();
+
+  if (nonEmptyIndices.length > 0) {
+    const expectedLineCount = nonEmptyIndices.length + (hasLeadingContext && leadingContextPrepared ? 1 : 0);
+    const coherentPayload = payloadLines.join('\n');
+    const rawCoherentResult = await callGtxEndpoint(coherentPayload, sourceLang, signal);
+
+    const coherentLines = rawCoherentResult
       .split(/\r?\n/)
-      .map((line) => line.replace(/^\[\s*#\s*\d+\s*\]\s*/, '').trim())
+      .map((line) => line.trim())
       .filter((line) => line.length > 0);
+
+    if (coherentLines.length === expectedLineCount) {
+      // Exact 1-to-1 match: strip the leading context sentence (index 0) if present
+      const translatedTargetLines =
+        hasLeadingContext && leadingContextPrepared ? coherentLines.slice(1) : coherentLines;
+
+      for (let k = 0; k < nonEmptyIndices.length; k++) {
+        alignedCandidates.set(nonEmptyIndices[k], translatedTargetLines[k]);
+      }
+    } else {
+      // Fallback 1: Anchored `[#0]` batch retry when endpoint merged/split newlines
+      const anchoredLines = nonEmptyIndices.map((origIdx, k) => `[#${k}] ${prepared[origIdx].maskedText}`);
+      const rawAnchoredResult = await callGtxEndpoint(anchoredLines.join('\n'), sourceLang, signal);
+
+      const anchorRegex = /\[\s*#\s*(\d+)\s*\]\s*([\s\S]*?)(?=(?:\[\s*#\s*\d+\s*\])|$)/g;
+      let match;
+      while ((match = anchorRegex.exec(rawAnchoredResult)) !== null) {
+        const k = Number(match[1]);
+        const content = String(match[2] || '').trim();
+        if (k >= 0 && k < nonEmptyIndices.length && content.length > 0) {
+          alignedCandidates.set(nonEmptyIndices[k], content);
+        }
+      }
+    }
   }
 
   const results = [];
   for (let i = 0; i < prepared.length; i++) {
     const p = prepared[i];
-    let candidateVi = parsedByAnchor.get(i);
-
-    if (!candidateVi && fallbackLines.length === prepared.length) {
-      candidateVi = fallbackLines[i];
+    if (!p.cleanOrig) {
+      results.push({
+        segmentId: p.item.segmentId,
+        index: p.item.index,
+        originalText: p.item.originalText,
+        translatedText: ''
+      });
+      continue;
     }
 
-    // Fallback 3: Individual line translation if batch alignment shifted for this item
+    let candidateVi = alignedCandidates.get(i);
+
+    // Fallback 2: Individual line translation if a specific item was missed during fallback parsing
     if (!candidateVi && p.cleanOrig.length > 0) {
       const singleRaw = await callGtxEndpoint(p.maskedText, sourceLang, signal);
       candidateVi = singleRaw.replace(/^\[\s*#\s*\d+\s*\]\s*/, '').trim();
@@ -554,31 +639,36 @@ export async function translateWithFreeGtx(items, sourceLang = 'auto', style = T
  */
 const STYLE_INSTRUCTIONS_VI = Object.freeze({
   [TRANSLATION_STYLES.NATURAL]:
-    'Phong cách TỰ NHIÊN (Natural Spoken Vietnamese): Dịch mượt mà, giàu nhịp điệu khẩu ngữ tự nhiên của người Việt. ' +
-    'Tuyệt đối tránh văn phong dịch máy cứng nhắc ("nó là...", "bạn có thể thấy rằng..."). ' +
-    'Chọn cặp đại từ xưng hô phù hợp với ngữ cảnh video (ví dụ: "mình - các bạn" cho YouTuber/hướng dẫn/chia sẻ, ' +
-    '"tôi - các bạn" cho thuyết trình chuyên nghiệp, "anh/em" trong hội thoại thân mật) và GIỮ NHẤT QUÁN 100% với các câu đã dịch ở phần Ngữ cảnh trước đó.',
+    'Phong cách TỰ NHIÊN & SÁT Ý TÁC GIẢ (Natural Author-Intent Spoken Vietnamese): ' +
+    'Dịch thoát ý sâu sắc, giàu nhịp điệu khẩu ngữ tự nhiên như người Việt bản địa đang kể chuyện hoặc chia sẻ trực tiếp. ' +
+    'Bắt trọn ẩn ý, nhấn nhá, hài hước ngầm hay mỉa mai của tác giả; tuyệt đối không dịch bề nổi word-by-word ' +
+    'và không giữ cấu trúc dịch máy ("nó là quan trọng để...", "bạn có thể thấy rằng...", "vào cuối ngày..."). ' +
+    'Chọn cặp đại từ xưng hô phù hợp nhất với thể loại video (ví dụ: "mình - các bạn" cho YouTube chia sẻ/storytelling/podcast, ' +
+    '"tôi - các bạn" cho phân tích chuyên sâu, "anh/em" cho đối thoại thân mật) và KHÓA NHẤT QUÁN 100% theo `PREVIOUS_CONTEXT`.',
 
   [TRANSLATION_STYLES.TECHNICAL]:
-    'Phong cách CÔNG NGHỆ / KỸ THUẬT (Technical & Programming): Dịch rõ ràng, gãy gọn, chuẩn văn phong kỹ sư Việt Nam. ' +
-    'BẮT BUỘC GIỮ NGUYÊN các thuật ngữ chuyên ngành CNTT, lập trình, AI, phần cứng bằng tiếng Anh (ví dụ: React, Component, State, Props, Hook, API, Endpoint, Backend, Frontend, Deploy, Docker, Cache, Thread, Token, LLM...). ' +
-    'Xưng hô "mình - các bạn" hoặc "chúng ta" tự nhiên như một Senior Developer đang chia sẻ kiến thức.',
+    'Phong cách CÔNG NGHỆ / KỸ THUẬT / BÀI GIẢNG IT (Senior Engineer Vietnamese): ' +
+    'Dịch sắc bén, gãy gọn, đúng bản chất kỹ thuật như kỹ sư phần mềm / giảng viên CNTT Việt Nam đang giảng bài. ' +
+    'Giữ nguyên các định danh & thuật ngữ chuyên ngành phổ biến bằng tiếng Anh (React, Next.js, Node.js, REST API, Docker, Kubernetes, Python, C++, CI/CD, GitHub, LLM, RAG, Cache, Thread, Endpoint, Framework...) nhưng KHÔNG chèn ngoặc giải thích rườm rà làm vấp giọng thuyết minh. ' +
+    'Xưng hô "mình - các bạn" hoặc "chúng ta" tự nhiên, cuốn hút.',
 
   [TRANSLATION_STYLES.ACADEMIC]:
-    'Phong cách HỌC THUẬT / BÀI GIẢNG (Academic & Documentary): Dịch chuẩn xác, trang trọng, mạch lạc, dùng từ vựng khoa học - học thuật chuẩn mực. ' +
+    'Phong cách HỌC THUẬT / PHÂN TÍCH CHUYÊN SÂU (Academic & Documentary): ' +
+    'Dịch chuẩn xác, mạch lạc, sâu sắc, giàu lập luận như phim tài liệu hoặc bài giảng đại học chuẩn mực. ' +
     'Xưng hô trang trọng ("tôi - các bạn" hoặc "chúng ta - quý vị"). Không dùng từ lóng.',
 
   [TRANSLATION_STYLES.CASUAL]:
-    'Phong cách GIẢI TRÍ / VLOG / GAMING (Casual & Trendy): Dịch trẻ trung, sinh động, gần gũi, bắt đúng cảm xúc và sự hài hước của người nói. ' +
-    'Xưng hô tự nhiên ("mình - các bạn", "tụi mình - mọi người", hoặc xưng hô đời thường).',
+    'Phong cách GIẢI TRÍ / STORYTELLING / PODCAST ĐỜI THƯỜNG (Casual & Expressive): ' +
+    'Dịch trẻ trung, bắt tai, giàu cảm xúc, truyền tải trọn vẹn độ hài hước, mỉa mai, cú twist và năng lượng của người kể chuyện. ' +
+    'Xưng hô gần gũi ("mình - các bạn", "tụi mình - mọi người", hoặc xưng hô tự nhiên theo mạch chuyện).',
 
   [TRANSLATION_STYLES.LITERAL]:
     'Phong cách SÁT NGHĨA GỐC (Literal for Language Learning): Dịch bám sát cấu trúc ngữ pháp và từ vựng của câu gốc để hỗ trợ người xem đối chiếu học ngoại ngữ, nhưng vẫn đảm bảo câu tiếng Việt đúng ngữ pháp, dễ hiểu.'
 });
 
 /**
- * Builds the specialized Vietnamese Subtitle System Prompt and User Payload Prompt
- * for `GEMINI` and `OPENAI_COMPATIBLE` providers.
+ * Builds the specialized v2.0 AI Deep Author-Intent Vietnamese Subtitle System Prompt
+ * and User Payload Prompt for `GEMINI` and `OPENAI_COMPATIBLE` (including Groq Llama-3.3-70B Free Tier).
  *
  * @param {Object} params
  * @param {Array<{segmentId: string, index: number, originalText: string}>} params.items
@@ -598,15 +688,21 @@ export function buildContextualVietnamesePrompts({
   const styleGuide = STYLE_INSTRUCTIONS_VI[style] || STYLE_INSTRUCTIONS_VI[TRANSLATION_STYLES.NATURAL];
 
   const systemPrompt = [
-    'Bạn là chuyên gia biên dịch phụ đề video YouTube sang tiếng Việt bản địa cao cấp của hệ thống IctuSubEdu.',
-    'Nhiệm vụ của bạn là dịch danh sách các câu phụ đề được cung cấp sang tiếng Việt sao cho tự nhiên, khớp ngữ cảnh video, cô đọng để dễ đọc nhanh trên màn hình.',
+    'Bạn là chuyên gia biên dịch phụ đề & kịch bản thuyết minh (Voiceover) tiếng Việt bản địa cấp cao của hệ thống IctuSubEdu v2.0.',
+    'Nhiệm vụ của bạn không chỉ là dịch chữ, mà là TÁI HIỆN TRỌN VẸN Ý ĐỒ TÁC GIẢ, cảm xúc và nhịp kể chuyện bằng tiếng Việt tự nhiên, sắc sảo, nghe sướng tai như người Việt nói thật.',
     '',
-    '### NGUYÊN TẮC VÀNG KHI DỊCH PHỤ ĐỀ TIẾNG VIỆT:',
+    '### BƯỚC PHÂN TÍCH NGẦM TRƯỚC KHI DỊCH:',
+    '- Đọc `VIDEO_METADATA` (tiêu đề, tên kênh), `PREVIOUS_CONTEXT_DO_NOT_TRANSLATE` và `NEXT_CONTEXT_DO_NOT_TRANSLATE` để xác định chính xác:',
+    '  (a) Thể loại & Chân dung người nói: Bài giảng CNTT/Lập trình/AI (YouTube Tech, Udemy) hay Storytelling / Phân tích / Podcast / Chia sẻ góc nhìn.',
+    '  (b) Ý đồ sâu xa & Sắc thái cảm xúc (Subtext): Người nói đang nhấn mạnh điều gì, đang kể chuyện dẫn dắt, mỉa mai (sarcasm), pha trò, phản biện hay bày tỏ cảm xúc chân thành?',
+    '',
+    '### NGUYÊN TẮC VÀNG KHI DỊCH PHỤ ĐỀ & THUYẾT MINH TIẾNG VIỆT:',
     `1. ${styleGuide}`,
-    '2. NHẤT QUÁN ĐẠI TỪ XƯNG HÔ: Hãy đọc kỹ phần "PREVIOUS_CONTEXT" (đặc biệt là trường `translatedText` tiếng Việt của các câu ngay trước đó). Nếu các câu trước đang dùng cặp đại từ nào (ví dụ: "mình - các bạn", "anh - em", "tôi - quý vị"), BẮT BUỘC giữ nguyên cặp đại từ đó xuyên suốt lô dịch này.',
-    '3. LIÊN KẾT MẠCH CÂU: Đọc "PREVIOUS_CONTEXT" và "NEXT_CONTEXT" để hiểu trọn vẹn những câu bị ngắt lửng hoặc nối tiếp ý.',
-    '4. ĐỘ DÀI & NHỊP ĐỌC PHỤ ĐỀ: Câu dịch tiếng Việt phải gọn gàng, súc tích, thoát ý, dễ đọc lướt trên video. Không thêm ghi chú của người dịch.',
-    '5. ĐỊNH DẠNG ĐẦU RA BẮT BUỘC: Chỉ trả về DUY NHẤT một JSON Object hợp lệ có thuộc tính `"translations"` là mảng chứa đúng số lượng phần tử tương ứng 1-1 với `"ITEMS_TO_TRANSLATE"`. Mỗi phần tử gồm: `{"segmentId": "<giữ nguyên>", "index": <giữ nguyên>, "translatedText": "<bản dịch tiếng Việt>"}`.'
+    '2. BÁM SÁT Ý ĐỒ TÁC GIẢ — DỊCH THOÁT Ý SÂU SẮC: Tuyệt đối KHÔNG dịch bề nổi word-by-word. Mọi thành ngữ, ẩn dụ, khẩu ngữ tiếng Anh (ví dụ: "under the hood", "here\'s the catch", "go down a rabbit hole", "elephant in the room", "hit home", "double down", "game changer", "trade-off", "out of the box"...) PHẢI được chuyển hóa thành cách diễn đạt tiếng Việt bản địa đắt giá, đúng sắc thái ý định tác giả.',
+    '3. KHÓA NHẤT QUÁN ĐẠI TỪ XƯNG HÔ THEO `PREVIOUS_CONTEXT`: Kiểm tra kỹ trường `translatedText` trong `PREVIOUS_CONTEXT_DO_NOT_TRANSLATE`. Nếu các câu trước đang dùng cặp đại từ nào (ví dụ: "mình - các bạn", "tôi - các bạn", "anh - em", "họ / anh ấy / cô ấy"), BẮT BUỘC giữ nhất quán 100% xuyên suốt toàn bộ lô dịch này.',
+    '4. LIÊN KẾT MẠCH CÂU & XỬ LÝ ASR NGẮT QUÃNG: Kết hợp `PREVIOUS_CONTEXT` và `NEXT_CONTEXT` để hiểu trọn vẹn đại từ thay thế ("it", "this", "that", "they"), câu bị tách lửng giữa chừng hoặc lỗi nhận dạng giọng nói tự động (`isAutoGenerated: true`), giúp các câu nối tiếp nhau trôi chảy tuyệt đối.',
+    '5. TỐI ƯU NHỊP ĐIỆU ĐỌC THUYẾT MINH (VOICEOVER CADENCE): Câu tiếng Việt phải gọn gàng, có nhịp ngắt tự nhiên, đọc thành tiếng mượt mà không vấp chữ. KHÔNG thêm chú thích người dịch, KHÔNG nhồi nhét ngoặc đơn giải nghĩa dài dòng kiểu `(trường hợp biên)` hay `(nút thắt cổ chai)` làm khựng giọng đọc.',
+    '6. ĐỊNH DẠNG JSON ĐẦU RA BẮT BUỘC: Chỉ trả về DUY NHẤT một JSON Object hợp lệ chứa khóa `"translations"` là mảng có đúng số phần tử khớp 1-1 với `"ITEMS_TO_TRANSLATE"`. Mỗi phần tử gồm: `{"segmentId": "<giữ nguyên>", "index": <giữ nguyên>, "translatedText": "<bản dịch tiếng Việt>"}`.'
   ].join('\n');
 
   const cleanVideoContext = {
@@ -834,7 +930,7 @@ export async function translateWithGemini({
       }
     ],
     generationConfig: {
-      temperature: 0.25,
+      temperature: 0.3,
       responseMimeType: 'application/json'
     }
   };
@@ -902,7 +998,7 @@ export async function translateWithGemini({
     const missingItems = aligned.filter((a) => !a.translatedText);
     if (missingItems.length > 0) {
       const sourceLang = (videoContext && videoContext.sourceLanguageCode) || 'auto';
-      const patched = await translateWithFreeGtx(missingItems, sourceLang, style, signal);
+      const patched = await translateWithFreeGtx(missingItems, sourceLang, style, signal, previousContext);
       const patchMap = new Map(patched.map((p) => [p.segmentId, p.translatedText]));
       for (const item of aligned) {
         if (!item.translatedText && patchMap.has(item.segmentId)) {
@@ -995,9 +1091,11 @@ export async function translateWithOpenAiCompatible({
   }
 
   // Ensure model name is sensible if user switched from Gemini without changing model input
-  let model = String(aiModel || 'gpt-4o-mini').trim();
+  const isGroqEndpoint = /groq\.com/i.test(parsedUrl.hostname);
+  const fallbackModel = isGroqEndpoint ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini';
+  let model = String(aiModel || fallbackModel).trim();
   if (!model || /^gemini/i.test(model)) {
-    model = 'gpt-4o-mini';
+    model = fallbackModel;
   }
 
   const { systemPrompt, userPrompt } = buildContextualVietnamesePrompts({
@@ -1010,7 +1108,7 @@ export async function translateWithOpenAiCompatible({
 
   const requestBody = {
     model,
-    temperature: 0.25,
+    temperature: 0.3,
     response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: systemPrompt },
@@ -1071,7 +1169,7 @@ export async function translateWithOpenAiCompatible({
     const missingItems = aligned.filter((a) => !a.translatedText);
     if (missingItems.length > 0) {
       const sourceLang = (videoContext && videoContext.sourceLanguageCode) || 'auto';
-      const patched = await translateWithFreeGtx(missingItems, sourceLang, style, signal);
+      const patched = await translateWithFreeGtx(missingItems, sourceLang, style, signal, previousContext);
       const patchMap = new Map(patched.map((p) => [p.segmentId, p.translatedText]));
       for (const item of aligned) {
         if (!item.translatedText && patchMap.has(item.segmentId)) {
@@ -1158,7 +1256,7 @@ export async function translateSubtitleBatch({
         provider: TRANSLATION_PROVIDERS.FREE_GTX,
         priority
       },
-      (signal) => translateWithFreeGtx(items, sourceLang, style, signal)
+      (signal) => translateWithFreeGtx(items, sourceLang, style, signal, previousContext)
     );
 
     return {
@@ -1178,7 +1276,7 @@ export async function translateSubtitleBatch({
         provider: TRANSLATION_PROVIDERS.FREE_GTX,
         priority
       },
-      (signal) => translateWithFreeGtx(items, sourceLang, style, signal)
+      (signal) => translateWithFreeGtx(items, sourceLang, style, signal, previousContext)
     );
 
     return {
@@ -1248,7 +1346,7 @@ export async function translateSubtitleBatch({
         provider: TRANSLATION_PROVIDERS.FREE_GTX,
         priority
       },
-      (signal) => translateWithFreeGtx(items, sourceLang, style, signal)
+      (signal) => translateWithFreeGtx(items, sourceLang, style, signal, previousContext)
     );
 
     return {
